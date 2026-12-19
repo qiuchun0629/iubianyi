@@ -68,6 +68,37 @@ jobs:
         with:
           theos-src: https://github.com/roothide/theos
           theos-sdks: https://github.com/theos/sdks
+      - name: Prepare Preferences framework fallback
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${THEOS:?Setup Theos did not set THEOS}"
+          echo "Xcode iPhoneOS SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+          rel="Preferences.framework/Preferences.tbd"
+          sdk_stub="$THEOS/sdks/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/$rel"
+          vendor_stub="$THEOS/vendor/lib/iphone/roothide/$rel"
+          fallback="$THEOS/lib/iphone/roothide/$rel"
+
+          if [ -s "$vendor_stub" ]; then
+            echo "Using existing RootHide vendor Preferences stub."
+          elif [ -s "$fallback" ]; then
+            echo "Using existing RootHide Preferences stub."
+          else
+            mkdir -p "$(dirname "$fallback")"
+            tmp="$(mktemp "$RUNNER_TEMP/iu-preferences.XXXXXX")"
+            trap 'rm -f "$tmp"' EXIT
+            if [ -s "$sdk_stub" ]; then
+              cp "$sdk_stub" "$tmp"
+            else
+              curl --fail --location --silent --show-error --retry 3 \
+                "https://raw.githubusercontent.com/theos/sdks/master-146e41f/iPhoneOS16.5.sdk/System/Library/PrivateFrameworks/Preferences.framework/Preferences.tbd" \
+                -o "$tmp"
+            fi
+            test -s "$tmp"
+            grep -Fq '/System/Library/PrivateFrameworks/Preferences.framework/Preferences' "$tmp"
+            mv "$tmp" "$fallback"
+            echo "Installed Preferences link stub: $fallback"
+          fi
       - name: Compile uploaded project
         run: |
           cd "$RUNNER_TEMP/iu-build"
