@@ -23,31 +23,31 @@ jobs:
       - name: Create iu Studio project
         run: |
           mkdir -p iuStudio/Resources iuStudio/layout/DEBIAN
-          cat > 'iuStudio/Makefile' <<'IUSTUDIO_V024_0_EOF'
+          cat > 'iuStudio/Makefile' <<'IUSTUDIO_V025_0_EOF'
           ARCHS = arm64 arm64e
           TARGET = iphone:clang:latest:15.0
           THEOS_PACKAGE_SCHEME = roothide
           include $(THEOS)/makefiles/common.mk
           APPLICATION_NAME = iuStudio
           iuStudio_FILES = main.m
-          iuStudio_FRAMEWORKS = UIKit Foundation Security UniformTypeIdentifiers
+          iuStudio_FRAMEWORKS = UIKit Foundation Security UniformTypeIdentifiers QuartzCore
           iuStudio_LIBRARIES = z
           iuStudio_CFLAGS = -fobjc-arc
           iuStudio_CODESIGN_FLAGS = -Sentitlements.plist
           iuStudio_INSTALL_PATH = /Applications
           include $(THEOS_MAKE_PATH)/application.mk
-          IUSTUDIO_V024_0_EOF
-          cat > 'iuStudio/control' <<'IUSTUDIO_V024_1_EOF'
+          IUSTUDIO_V025_0_EOF
+          cat > 'iuStudio/control' <<'IUSTUDIO_V025_1_EOF'
           Package: com.iu.studio
           Name: iu Studio
-          Version: 0.2.4
+          Version: 0.2.5
           Architecture: iphoneos-arm64e
           Description: Upload your own Theos projects and DEBs to GitHub.
           Maintainer: iu
           Author: iu
           Section: Utilities
-          IUSTUDIO_V024_1_EOF
-          cat > 'iuStudio/entitlements.plist' <<'IUSTUDIO_V024_2_EOF'
+          IUSTUDIO_V025_1_EOF
+          cat > 'iuStudio/entitlements.plist' <<'IUSTUDIO_V025_2_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -64,8 +64,8 @@ jobs:
           	<true/>
           </dict>
           </plist>
-          IUSTUDIO_V024_2_EOF
-          cat > 'iuStudio/Resources/Info.plist' <<'IUSTUDIO_V024_3_EOF'
+          IUSTUDIO_V025_2_EOF
+          cat > 'iuStudio/Resources/Info.plist' <<'IUSTUDIO_V025_3_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -95,9 +95,9 @@ jobs:
           	<key>CFBundlePackageType</key>
           	<string>APPL</string>
           	<key>CFBundleShortVersionString</key>
-          	<string>0.2.4</string>
+          	<string>0.2.5</string>
           	<key>CFBundleVersion</key>
-          	<string>24</string>
+          	<string>25</string>
           	<key>LSRequiresIPhoneOS</key>
           	<true/>
           	<key>MinimumOSVersion</key>
@@ -170,24 +170,26 @@ jobs:
           	<true/>
           </dict>
           </plist>
-          IUSTUDIO_V024_3_EOF
-          cat > 'iuStudio/layout/DEBIAN/postinst' <<'IUSTUDIO_V024_4_EOF'
+          IUSTUDIO_V025_3_EOF
+          cat > 'iuStudio/layout/DEBIAN/postinst' <<'IUSTUDIO_V025_4_EOF'
           #!/bin/sh
           if command -v uicache >/dev/null 2>&1; then uicache -a >/dev/null 2>&1 || true; fi
           exit 0
-          IUSTUDIO_V024_4_EOF
-          cat > 'iuStudio/layout/DEBIAN/postrm' <<'IUSTUDIO_V024_5_EOF'
+          IUSTUDIO_V025_4_EOF
+          cat > 'iuStudio/layout/DEBIAN/postrm' <<'IUSTUDIO_V025_5_EOF'
           #!/bin/sh
           if command -v uicache >/dev/null 2>&1; then uicache -a >/dev/null 2>&1 || true; fi
           exit 0
-          IUSTUDIO_V024_5_EOF
-          cat > 'iuStudio/main.m' <<'IUSTUDIO_V024_6_EOF'
+          IUSTUDIO_V025_5_EOF
+          cat > 'iuStudio/main.m' <<'IUSTUDIO_V025_6_EOF'
           #import <UIKit/UIKit.h>
+          #import <QuartzCore/QuartzCore.h>
           #import <Security/Security.h>
           #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
           #import <objc/message.h>
           #include <dlfcn.h>
           #include <string.h>
+          #include <math.h>
           #include "zip_deb.h"
 
           static NSString *trim(NSString *s) {
@@ -230,11 +232,50 @@ jobs:
           }
           static UIColor *mint(void) { return [UIColor colorWithRed:.65 green:.94 blue:.81 alpha:1]; }
           static UIColor *ink(void) { return [UIColor colorWithRed:.055 green:.075 blue:.09 alpha:1]; }
-          static UIColor *surfaceColor(void) { return [UIColor colorWithRed:.09 green:.12 blue:.14 alpha:1]; }
           static UIColor *fieldColor(void) { return [UIColor colorWithRed:.13 green:.17 blue:.19 alpha:1]; }
           static UIColor *strokeColor(void) { return [UIColor colorWithRed:.19 green:.24 blue:.26 alpha:1]; }
           static UIColor *primaryText(void) { return [UIColor colorWithRed:.92 green:.96 blue:.95 alpha:1]; }
           static UIColor *mutedText(void) { return [UIColor colorWithRed:.60 green:.68 blue:.69 alpha:1]; }
+
+          // Appearance colors are stored as RGB integers, never as executable data.
+          static UIColor *iuColor(NSUInteger rgb) {
+              return [UIColor colorWithRed:((rgb>>16)&255)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:1];
+          }
+          static NSUInteger iuColorRGB(UIColor *color) {
+              CGFloat r=0,g=0,b=0,a=1;
+              if (![color getRed:&r green:&g blue:&b alpha:&a]) {
+                  CGFloat w=0; [color getWhite:&w alpha:&a]; r=g=b=w;
+              }
+              return ((NSUInteger)lround(MAX(0,MIN(1,r))*255)<<16) |
+                     ((NSUInteger)lround(MAX(0,MIN(1,g))*255)<<8) |
+                     (NSUInteger)lround(MAX(0,MIN(1,b))*255);
+          }
+          static UIColor *iuMix(UIColor *a, UIColor *b, CGFloat t) {
+              NSUInteger x=iuColorRGB(a), y=iuColorRGB(b);
+              CGFloat r=(((x>>16)&255)*(1-t)+((y>>16)&255)*t)/255.0;
+              CGFloat g=(((x>>8)&255)*(1-t)+((y>>8)&255)*t)/255.0;
+              CGFloat bl=((x&255)*(1-t)+(y&255)*t)/255.0;
+              return [UIColor colorWithRed:r green:g blue:bl alpha:1];
+          }
+          static double iuLinear(double v) {
+              return v<=.04045?v/12.92:pow((v+.055)/1.055,2.4);
+          }
+          static double iuLuminance(UIColor *color) {
+              NSUInteger c=iuColorRGB(color);
+              return .2126*iuLinear(((c>>16)&255)/255.0)+.7152*iuLinear(((c>>8)&255)/255.0)+.0722*iuLinear((c&255)/255.0);
+          }
+          static UIColor *iuReadableAccent(UIColor *color) {
+              // Keep text and symbols legible on the dark glass surface.
+              UIColor *result=color;
+              for (int i=0;i<20 && iuLuminance(result)<.45;i++) result=iuMix(result,UIColor.whiteColor,.12);
+              return result;
+          }
+          static NSString *iuHex(UIColor *color) {
+              return [NSString stringWithFormat:@"#%06lX",(unsigned long)iuColorRGB(color)];
+          }
+          static const NSUInteger iuPresetAccents[]={0xA6F0CF,0x9CD8FF,0xD1B9FF,0xFFD18A};
+          static const NSUInteger iuPresetBases[]={0x1D6259,0x244B80,0x503B78,0x76502D};
+
           static NSURL *api(NSString *repo, NSString *path, NSString *ref) {
               NSURLComponents *c = [NSURLComponents new];
               c.scheme = @"https"; c.host = @"api.github.com";
@@ -261,11 +302,34 @@ jobs:
               }
           }
           typedef void (^Reply)(NSInteger,NSDictionary *,NSError *);
-          @interface Studio : UIViewController <UIDocumentPickerDelegate,NSURLSessionTaskDelegate,UITabBarDelegate>
+          @interface Studio : UIViewController <UIDocumentPickerDelegate,NSURLSessionTaskDelegate,UITabBarDelegate,UIColorPickerViewControllerDelegate>
           @property(nonatomic,strong) UITextField *build;
           @property(nonatomic,strong) UITextField *publish;
           @property(nonatomic,strong) UITextField *token;
-          @property(nonatomic,strong) UITextField *filePath;
+          @property(nonatomic,strong) UITextField *sourcePath;
+          @property(nonatomic,strong) UITextField *debPath;
+          @property(nonatomic,strong) UIView *buildCard;
+          @property(nonatomic,strong) UILabel *publishTarget;
+          @property(nonatomic,strong) UIColor *themeAccent;
+          @property(nonatomic,strong) UIColor *themeBase;
+          @property(nonatomic,assign) CGFloat glassAmount;
+          @property(nonatomic,strong) CAGradientLayer *themeBackdrop;
+          @property(nonatomic,strong) CAGradientLayer *themeGlow;
+          @property(nonatomic,strong) NSMutableArray<UILabel *> *accentLabels;
+          @property(nonatomic,strong) NSMutableArray<UIImageView *> *accentIcons;
+          @property(nonatomic,strong) NSMutableArray<UITextField *> *themeFields;
+          @property(nonatomic,strong) NSMutableArray<UIButton *> *primaryButtons;
+          @property(nonatomic,strong) NSMutableArray<UIVisualEffectView *> *glassViews;
+          @property(nonatomic,strong) NSMutableArray<UIView *> *glassCards;
+          @property(nonatomic,strong) UISegmentedControl *themePresets;
+          @property(nonatomic,strong) UISlider *glassSlider;
+          @property(nonatomic,strong) UILabel *themeSummary;
+          @property(nonatomic,strong) UILabel *glassValue;
+          @property(nonatomic,assign) NSInteger editingColor;
+          - (void)renderRun;
+          - (void)applyTheme;
+          - (void)focusBuildStatus;
+          - (void)importPathFrom:(UITextField *)field expected:(NSInteger)expected;
           @property(nonatomic,strong) UISwitch *remember;
           @property(nonatomic,strong) UILabel *status;
           @property(nonatomic,strong) UIStackView *stack;
@@ -295,9 +359,170 @@ jobs:
           - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip;
           @end
           @implementation Studio
+
+          #pragma mark - Glass appearance
+
+          - (void)loadTheme {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              id accent=[d objectForKey:@"iuThemeAccent"], base=[d objectForKey:@"iuThemeBase"];
+              id glass=[d objectForKey:@"iuThemeGlass"];
+              self.themeAccent=iuColor([accent isKindOfClass:NSNumber.class]?[accent unsignedIntegerValue]&0xFFFFFF:iuPresetAccents[0]);
+              self.themeBase=iuColor([base isKindOfClass:NSNumber.class]?[base unsignedIntegerValue]&0xFFFFFF:iuPresetBases[0]);
+              double amount=[glass isKindOfClass:NSNumber.class]?[glass doubleValue]:.68;
+              self.glassAmount=isfinite(amount)?MAX(0,MIN(1,amount)):.68;
+          }
+          - (void)saveTheme {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              [d setObject:@(iuColorRGB(self.themeAccent)) forKey:@"iuThemeAccent"];
+              [d setObject:@(iuColorRGB(self.themeBase)) forKey:@"iuThemeBase"];
+              [d setDouble:self.glassAmount forKey:@"iuThemeGlass"];
+          }
+          - (void)installGlassIn:(UIView *)container radius:(CGFloat)radius {
+              container.backgroundColor=UIColor.clearColor;
+              container.layer.cornerRadius=radius;
+              container.layer.cornerCurve=kCACornerCurveContinuous;
+              container.layer.borderWidth=1;
+              container.clipsToBounds=YES;
+              UIVisualEffectView *effect=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+              effect.translatesAutoresizingMaskIntoConstraints=NO;
+              effect.userInteractionEnabled=NO;
+              [container insertSubview:effect atIndex:0];
+              [NSLayoutConstraint activateConstraints:@[
+                  [effect.topAnchor constraintEqualToAnchor:container.topAnchor],
+                  [effect.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
+                  [effect.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
+                  [effect.trailingAnchor constraintEqualToAnchor:container.trailingAnchor]
+              ]];
+              [self.glassViews addObject:effect];
+              [self.glassCards addObject:container];
+          }
+          - (void)applyTheme {
+              UIColor *accent=iuReadableAccent(self.themeAccent);
+              UIColor *base=iuMix(iuColor(0x090E16),self.themeBase,.27);
+              UIColor *deep=iuMix(iuColor(0x070A10),self.themeBase,.10);
+              UIColor *glow=iuMix(base,self.themeBase,.38);
+              UIColor *edge=[UIColor.whiteColor colorWithAlphaComponent:.15];
+              BOOL reduce=UIAccessibilityIsReduceTransparencyEnabled();
+              UIColor *glassTint=reduce?iuMix(base,UIColor.blackColor,.20):
+                  [iuMix(base,UIColor.blackColor,.20) colorWithAlphaComponent:.76-.64*self.glassAmount];
+              UIColor *inputFill=reduce?iuMix(base,UIColor.whiteColor,.10):[UIColor.blackColor colorWithAlphaComponent:.23];
+
+              [CATransaction begin]; [CATransaction setDisableActions:YES];
+              self.view.backgroundColor=deep;
+              self.themeBackdrop.colors=@[(__bridge id)glow.CGColor,(__bridge id)base.CGColor,(__bridge id)deep.CGColor];
+              UIColor *accentGlow=[self.themeAccent colorWithAlphaComponent:.25];
+              self.themeGlow.colors=@[(__bridge id)accentGlow.CGColor,(__bridge id)[self.themeAccent colorWithAlphaComponent:0].CGColor];
+              for (UIView *card in self.glassCards) card.layer.borderColor=edge.CGColor;
+              [CATransaction commit];
+              for (UIVisualEffectView *effect in self.glassViews) {
+                  if (reduce && effect.effect) effect.effect=nil;
+                  else if (!reduce && !effect.effect) effect.effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+                  effect.contentView.backgroundColor=glassTint;
+              }
+              self.view.tintColor=accent;
+              for (UILabel *label in self.accentLabels) label.textColor=accent;
+              for (UIImageView *icon in self.accentIcons) icon.tintColor=accent;
+              for (UITextField *field in self.themeFields) {
+                  field.tintColor=accent; field.backgroundColor=inputFill; field.layer.borderColor=edge.CGColor;
+                  if (field.placeholder.length) field.attributedPlaceholder=[[NSAttributedString alloc] initWithString:field.placeholder attributes:@{NSForegroundColorAttributeName:mutedText()}];
+              }
+              for (UIButton *button in self.buttons) {
+                  BOOL primary=[self.primaryButtons containsObject:button];
+                  UIButtonConfiguration *cfg=button.configuration;
+                  cfg.baseForegroundColor=primary?iuColor(0x08131A):primaryText();
+                  cfg.baseBackgroundColor=primary?accent:inputFill;
+                  cfg.background.backgroundColor=primary?accent:inputFill;
+                  cfg.background.strokeColor=primary?UIColor.clearColor:edge;
+                  button.configuration=cfg;
+              }
+              self.activity.color=accent; self.remember.onTintColor=accent;
+              self.glassSlider.minimumTrackTintColor=accent;
+              self.glassSlider.maximumTrackTintColor=[UIColor.whiteColor colorWithAlphaComponent:.19];
+              self.glassSlider.value=self.glassAmount;
+              self.glassValue.text=[NSString stringWithFormat:@"玻璃透明度 · %.0f%%",self.glassAmount*100];
+              self.themeSummary.text=[NSString stringWithFormat:@"主色 %@  ·  背景 %@",iuHex(self.themeAccent),iuHex(self.themeBase)];
+              self.themePresets.selectedSegmentTintColor=accent;
+              [self.themePresets setTitleTextAttributes:@{NSForegroundColorAttributeName:primaryText()} forState:UIControlStateNormal];
+              [self.themePresets setTitleTextAttributes:@{NSForegroundColorAttributeName:iuColor(0x08131A)} forState:UIControlStateSelected];
+              self.themePresets.selectedSegmentIndex=UISegmentedControlNoSegment;
+              for (NSInteger i=0;i<4;i++) {
+                  if (iuColorRGB(self.themeAccent)==iuPresetAccents[i] && iuColorRGB(self.themeBase)==iuPresetBases[i]) {
+                      self.themePresets.selectedSegmentIndex=i; break;
+                  }
+              }
+
+              UITabBarAppearance *tabs=[UITabBarAppearance new];
+              if (reduce) [tabs configureWithOpaqueBackground]; else [tabs configureWithTransparentBackground];
+              tabs.backgroundEffect=reduce?nil:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+              tabs.backgroundColor=reduce?base:[base colorWithAlphaComponent:.38];
+              tabs.shadowColor=edge;
+              for (UITabBarItemAppearance *item in @[tabs.stackedLayoutAppearance,tabs.inlineLayoutAppearance,tabs.compactInlineLayoutAppearance]) {
+                  item.normal.iconColor=mutedText();
+                  item.normal.titleTextAttributes=@{NSForegroundColorAttributeName:mutedText()};
+                  item.selected.iconColor=accent;
+                  item.selected.titleTextAttributes=@{NSForegroundColorAttributeName:accent};
+              }
+              self.tabs.tintColor=accent;
+              self.tabs.standardAppearance=tabs; self.tabs.scrollEdgeAppearance=tabs;
+              UINavigationBarAppearance *nav=[UINavigationBarAppearance new];
+              if (reduce) [nav configureWithOpaqueBackground]; else [nav configureWithTransparentBackground];
+              nav.backgroundEffect=reduce?nil:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+              nav.backgroundColor=reduce?base:[base colorWithAlphaComponent:.25];
+              nav.shadowColor=UIColor.clearColor;
+              nav.titleTextAttributes=@{NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]};
+              UINavigationBar *bar=self.navigationController.navigationBar;
+              bar.standardAppearance=nav; bar.scrollEdgeAppearance=nav; bar.compactAppearance=nav;
+              bar.tintColor=accent;
+          }
+          - (void)themeAccessibilityChanged:(NSNotification *)notification { [self applyTheme]; }
+          - (void)themePresetChanged:(UISegmentedControl *)sender {
+              NSInteger i=sender.selectedSegmentIndex;
+              if (i<0 || i>=4) return;
+              self.themeAccent=iuColor(iuPresetAccents[i]); self.themeBase=iuColor(iuPresetBases[i]);
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)glassChanged:(UISlider *)sender {
+              self.glassAmount=MAX(0,MIN(1,sender.value));
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)resetTheme {
+              self.themeAccent=iuColor(iuPresetAccents[0]); self.themeBase=iuColor(iuPresetBases[0]); self.glassAmount=.68;
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)pickThemeColor:(NSInteger)kind {
+              if (self.busy || self.presentedViewController) return;
+              [self done]; self.editingColor=kind;
+              UIColorPickerViewController *picker=[UIColorPickerViewController new];
+              picker.delegate=self; picker.supportsAlpha=NO;
+              picker.selectedColor=kind==0?self.themeAccent:self.themeBase;
+              picker.title=kind==0?@"自定义主色":@"自定义背景色";
+              [self presentViewController:picker animated:YES completion:nil];
+          }
+          - (void)pickAccentColor { [self pickThemeColor:0]; }
+          - (void)pickBaseColor { [self pickThemeColor:1]; }
+          - (void)updatePickedColor:(UIColor *)color {
+              UIColor *rgb=iuColor(iuColorRGB(color));
+              if (self.editingColor==0) self.themeAccent=rgb; else self.themeBase=rgb;
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)colorPickerViewController:(UIColorPickerViewController *)viewController didSelectColor:(UIColor *)color continuously:(BOOL)continuously {
+              [self updatePickedColor:color];
+          }
+          - (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)viewController {
+              [self updatePickedColor:viewController.selectedColor];
+          }
+          - (void)viewDidLayoutSubviews {
+              [super viewDidLayoutSubviews];
+              [CATransaction begin]; [CATransaction setDisableActions:YES];
+              self.themeBackdrop.frame=self.view.bounds;
+              self.themeGlow.frame=self.themeBackdrop.bounds;
+              [CATransaction commit];
+          }
+
           - (UILabel *)label:(NSString *)s size:(CGFloat)size color:(UIColor *)color {
               UILabel *l=[UILabel new];
               l.text=s; l.textColor=color; l.numberOfLines=0;
+              if ([color isEqual:mint()]) [self.accentLabels addObject:l];
               UIFont *font=[UIFont systemFontOfSize:size weight:size>=26?UIFontWeightBold:UIFontWeightRegular];
               l.font=[UIFontMetrics.defaultMetrics scaledFontForFont:font];
               l.adjustsFontForContentSizeCategory=YES;
@@ -324,6 +549,7 @@ jobs:
               f.returnKeyType=UIReturnKeyDone;
               [f addTarget:self action:@selector(done) forControlEvents:UIControlEventEditingDidEndOnExit];
               [f.heightAnchor constraintGreaterThanOrEqualToConstant:48].active=YES;
+              [self.themeFields addObject:f];
               return f;
           }
           - (void)addButton:(NSString *)s symbol:(NSString *)symbol action:(SEL)action primary:(BOOL)primary {
@@ -346,6 +572,7 @@ jobs:
               [b.heightAnchor constraintGreaterThanOrEqualToConstant:50].active=YES;
               [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
               [self.stack addArrangedSubview:b]; [self.buttons addObject:b];
+              if (primary) [self.primaryButtons addObject:b];
           }
           - (UIStackView *)newPage {
               UIScrollView *scroll=[UIScrollView new];
@@ -389,12 +616,12 @@ jobs:
               card.axis=UILayoutConstraintAxisVertical; card.spacing=11;
               card.layoutMarginsRelativeArrangement=YES;
               card.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(16,16,16,16);
-              card.backgroundColor=surfaceColor(); card.layer.cornerRadius=20;
-              card.layer.borderWidth=1; card.layer.borderColor=strokeColor().CGColor;
+              [self installGlassIn:card radius:24];
               UIStackView *heading=[UIStackView new];
               heading.axis=UILayoutConstraintAxisHorizontal; heading.alignment=UIStackViewAlignmentCenter; heading.spacing=9;
               UIImageView *icon=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
               icon.tintColor=mint(); icon.contentMode=UIViewContentModeScaleAspectFit;
+              [self.accentIcons addObject:icon];
               [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:22],[icon.heightAnchor constraintEqualToConstant:22]]];
               UILabel *label=[self label:title size:17 color:primaryText()];
               label.font=[UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]];
@@ -411,6 +638,16 @@ jobs:
               [self.view endEditing:YES];
               for (NSUInteger i=0;i<self.pages.count;i++) self.pages[i].hidden=(i!=index);
               self.tabs.selectedItem=self.tabs.items[index];
+              if (index==1) self.publishTarget.text=[NSString stringWithFormat:@"目标：%@ / main / debs/",trim(self.publish.text)];
+          }
+          - (void)focusBuildStatus {
+              [self showPage:0];
+              [self.view layoutIfNeeded];
+              UIScrollView *scroll=self.pages.firstObject;
+              if (!scroll || !self.buildCard) return;
+              CGRect card=[self.buildCard convertRect:self.buildCard.bounds toView:scroll];
+              CGFloat maxY=MAX(0,scroll.contentSize.height-scroll.bounds.size.height);
+              [scroll setContentOffset:CGPointMake(0,MIN(maxY,MAX(0,CGRectGetMinY(card)-12))) animated:!UIAccessibilityIsReduceMotionEnabled()];
           }
           - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
               [self showPage:(NSUInteger)item.tag];
@@ -418,43 +655,50 @@ jobs:
           - (void)viewDidLoad {
               [super viewDidLoad];
               self.title=@"iu Studio"; self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
-              self.view.backgroundColor=ink();
               self.buttons=[NSMutableArray new]; self.pages=[NSMutableArray new];
+              self.accentLabels=[NSMutableArray new]; self.accentIcons=[NSMutableArray new];
+              self.themeFields=[NSMutableArray new]; self.primaryButtons=[NSMutableArray new];
+              self.glassViews=[NSMutableArray new]; self.glassCards=[NSMutableArray new];
+              [self loadTheme];
+
+              // The backdrop provides real colored light behind the native blur material.
+              self.themeBackdrop=[CAGradientLayer layer];
+              self.themeBackdrop.startPoint=CGPointMake(.10,0);
+              self.themeBackdrop.endPoint=CGPointMake(.85,1);
+              self.themeBackdrop.locations=@[@0,@.48,@1];
+              self.themeGlow=[CAGradientLayer layer];
+              self.themeGlow.type=kCAGradientLayerRadial;
+              self.themeGlow.startPoint=CGPointMake(.88,.18);
+              self.themeGlow.endPoint=CGPointMake(.12,.78);
+              self.themeGlow.locations=@[@0,@1];
+              [self.themeBackdrop addSublayer:self.themeGlow];
+              [self.view.layer insertSublayer:self.themeBackdrop atIndex:0];
 
               // Keep the original network session and its redirect policy.
               NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;
               c.HTTPShouldSetCookies=NO; c.URLCache=nil; c.timeoutIntervalForRequest=90;
               self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:nil];
 
-              // Persistent native tab bar. The existing controllers and fields stay alive.
               self.tabs=[UITabBar new]; self.tabs.translatesAutoresizingMaskIntoConstraints=NO;
               self.tabs.delegate=self; self.tabs.itemPositioning=UITabBarItemPositioningFill;
               self.tabs.items=@[
-                  [[UITabBarItem alloc] initWithTitle:@"工作台" image:[UIImage systemImageNamed:@"square.grid.2x2"] tag:0],
-                  [[UITabBarItem alloc] initWithTitle:@"编译" image:[UIImage systemImageNamed:@"hammer"] tag:1],
+                  [[UITabBarItem alloc] initWithTitle:@"构建" image:[UIImage systemImageNamed:@"hammer"] tag:0],
+                  [[UITabBarItem alloc] initWithTitle:@"发布" image:[UIImage systemImageNamed:@"shippingbox"] tag:1],
                   [[UITabBarItem alloc] initWithTitle:@"设置" image:[UIImage systemImageNamed:@"gearshape"] tag:2]
               ];
-              self.tabs.items[0].selectedImage=[UIImage systemImageNamed:@"square.grid.2x2.fill"];
-              self.tabs.items[1].selectedImage=[UIImage systemImageNamed:@"hammer.fill"];
+              self.tabs.items[0].selectedImage=[UIImage systemImageNamed:@"hammer.fill"];
+              self.tabs.items[1].selectedImage=[UIImage systemImageNamed:@"shippingbox.fill"];
               self.tabs.items[2].selectedImage=[UIImage systemImageNamed:@"gearshape.fill"];
-              UITabBarAppearance *appearance=[UITabBarAppearance new];
-              [appearance configureWithOpaqueBackground]; appearance.backgroundColor=ink(); appearance.shadowColor=strokeColor();
-              for (UITabBarItemAppearance *item in @[appearance.stackedLayoutAppearance,appearance.inlineLayoutAppearance,appearance.compactInlineLayoutAppearance]) {
-                  item.normal.iconColor=mutedText(); item.normal.titleTextAttributes=@{NSForegroundColorAttributeName:mutedText()};
-                  item.selected.iconColor=mint(); item.selected.titleTextAttributes=@{NSForegroundColorAttributeName:mint()};
-              }
-              self.tabs.standardAppearance=appearance; self.tabs.scrollEdgeAppearance=appearance;
               [self.view addSubview:self.tabs];
 
-              // A shared activity strip keeps upload/download messages visible on every tab.
+              // Shared activity strip; the import forms themselves are independent.
               self.statusPanel=[UIStackView new];
               self.statusPanel.axis=UILayoutConstraintAxisHorizontal;
               self.statusPanel.alignment=UIStackViewAlignmentCenter; self.statusPanel.spacing=9;
               self.statusPanel.layoutMarginsRelativeArrangement=YES;
-              self.statusPanel.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(9,12,9,12);
-              self.statusPanel.backgroundColor=surfaceColor(); self.statusPanel.layer.cornerRadius=13;
-              self.statusPanel.layer.borderWidth=1; self.statusPanel.layer.borderColor=strokeColor().CGColor;
+              self.statusPanel.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(10,12,10,12);
               self.statusPanel.translatesAutoresizingMaskIntoConstraints=NO;
+              [self installGlassIn:self.statusPanel radius:16];
               self.activity=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
               self.activity.color=mint(); self.activity.hidesWhenStopped=YES; [self.activity stopAnimating];
               [self.statusPanel addArrangedSubview:self.activity];
@@ -462,7 +706,7 @@ jobs:
               [activityLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
               [activityLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
               [self.statusPanel addArrangedSubview:activityLabel];
-              self.status=[self label:@"就绪 · 可从 Filza 导入文件" size:12 color:mutedText()];
+              self.status=[self label:@"就绪 · 等待导入文件" size:12 color:mutedText()];
               [self.statusPanel addArrangedSubview:self.status];
               [self.view addSubview:self.statusPanel];
               [NSLayoutConstraint activateConstraints:@[
@@ -475,41 +719,74 @@ jobs:
                   [self.statusPanel.bottomAnchor constraintEqualToAnchor:self.tabs.topAnchor constant:-8]
               ]];
 
-              // 01 — Workbench: the existing Filza and document-picker actions.
-              UIStackView *home=[self newPage];
-              [self headerIn:home title:@"工作台" subtitle:@"从源码到安装包，一部 iPhone 就够了。"];
-              [self cardIn:home title:@"Filza 文件导入" symbol:@"folder" subtitle:@"ZIP 源码 → 云端编译  ·  DEB → 软件源"];
-              [self addButton:@"打开 Filza" symbol:@"folder.fill" action:@selector(openFilza) primary:NO];
-              [self.stack addArrangedSubview:[self sectionLabel:@"文件路径"]];
-              self.filePath=[self field:@"" secure:NO];
-              self.filePath.placeholder=@"粘贴 Filza 的完整路径";
-              self.filePath.accessibilityLabel=@"Filza 文件路径";
-              self.filePath.clearButtonMode=UITextFieldViewModeWhileEditing;
-              [self.stack addArrangedSubview:self.filePath];
-              [self addButton:@"导入并识别文件" symbol:@"arrow.up.doc" action:@selector(importPath) primary:YES];
-              [self.stack addArrangedSubview:[self label:@"也可以尝试从 Filza 的「打开方式」直接导入。" size:12 color:mutedText()]];
-              [self cardIn:home title:@"系统文件" symbol:@"doc.on.doc" subtitle:@"备用导入方式"];
-              [self addButton:@"选择源码 ZIP" symbol:@"doc.zipper" action:@selector(pickZIP) primary:NO];
-              [self addButton:@"选择 DEB 安装包" symbol:@"shippingbox" action:@selector(pickDEB) primary:NO];
-              [home addArrangedSubview:[self label:@"单文件上限 20 MiB。仅上传自己或已获授权的文件，公开仓库中不要包含秘密。" size:12 color:mutedText()]];
-
-              // 02 — Build: existing run tracking, history, and artifact download.
+              // 01 — Build: only ZIP source files are accepted on this page.
               UIStackView *buildPage=[self newPage];
-              [self headerIn:buildPage title:@"云端编译" subtitle:@"跟踪任务状态，直接下载编译产物。"];
-              [self cardIn:buildPage title:@"当前任务" symbol:@"waveform.path" subtitle:nil];
+              [self headerIn:buildPage title:@"源码构建" subtitle:@"导入 Theos 项目，交给云端编译。"];
+              [self cardIn:buildPage title:@"导入源码 ZIP" symbol:@"doc.zipper" subtitle:@"ZIP → incoming/project.zip"];
+              [self addButton:@"打开 Filza" symbol:@"folder.fill" action:@selector(openFilza) primary:NO];
+              [self.stack addArrangedSubview:[self sectionLabel:@"源码文件路径"]];
+              self.sourcePath=[self field:@"" secure:NO];
+              self.sourcePath.placeholder=@"粘贴源码 ZIP 的完整路径";
+              self.sourcePath.accessibilityLabel=@"源码 ZIP 路径";
+              self.sourcePath.clearButtonMode=UITextFieldViewModeWhileEditing;
+              [self.stack addArrangedSubview:self.sourcePath];
+              [self addButton:@"导入源码并构建" symbol:@"hammer.fill" action:@selector(importSourcePath) primary:YES];
+              [self addButton:@"系统文件 · 选择 ZIP" symbol:@"doc.badge.plus" action:@selector(pickZIP) primary:NO];
+              [self.stack addArrangedSubview:[self label:@"仅接受 ZIP · 单文件上限 20 MiB" size:12 color:mutedText()]];
+
+              self.buildCard=[self cardIn:buildPage title:@"当前构建任务" symbol:@"waveform.path" subtitle:nil];
               self.buildStatus=[self label:@"等待读取编译任务…" size:16 color:primaryText()];
               [self.stack addArrangedSubview:self.buildStatus];
-              [self.stack addArrangedSubview:[self label:@"前台每 10 秒刷新 · 显示实际运行时长" size:12 color:mutedText()]];
+              [self.stack addArrangedSubview:[self label:@"前台每 10 秒刷新 · 实际运行时长" size:12 color:mutedText()]];
               [self addButton:@"下载编译产物" symbol:@"arrow.down.to.line" action:@selector(downloadBuild) primary:YES];
               [self addButton:@"刷新编译状态" symbol:@"arrow.clockwise" action:@selector(refreshBuild) primary:NO];
-              [self cardIn:buildPage title:@"记录与文件" symbol:@"archivebox" subtitle:@"查看历史任务，管理下载后的安装包。"];
+              [self cardIn:buildPage title:@"记录与文件" symbol:@"archivebox" subtitle:@"编译历史与本地安装包"];
               [self addButton:@"最近编译记录" symbol:@"clock.arrow.circlepath" action:@selector(openBuild) primary:NO];
               [self addButton:@"已下载文件" symbol:@"folder" action:@selector(showDownloads) primary:NO];
-              [buildPage addArrangedSubview:[self label:@"编译成功后即可下载。自动提取 DEB；若无法提取，将保留 ZIP 供 Filza 解压。" size:12 color:mutedText()]];
+              [buildPage addArrangedSubview:[self label:@"编译成功后可下载并自动提取 DEB；无法提取时保留 ZIP。公开仓库请勿上传密钥等私密文件。" size:12 color:mutedText()]];
 
-              // 03 — Settings: preserve the exact existing defaults and Keychain identifiers.
+              // 02 — Publish: only DEB files, never ZIP source archives.
+              UIStackView *publishPage=[self newPage];
+              [self headerIn:publishPage title:@"越狱源发布" subtitle:@"将已构建的 DEB 上传到自己的软件源。"];
+              [self cardIn:publishPage title:@"发布仓库" symbol:@"externaldrive.connected.to.line.below" subtitle:nil];
+              self.publishTarget=[self label:@"目标：软件源仓库 / main / debs/" size:14 color:primaryText()];
+              [self.stack addArrangedSubview:self.publishTarget];
+              [self.stack addArrangedSubview:[self label:@"提交后由软件源工作流自动部署。部署完成后刷新 Sileo。" size:12 color:mutedText()]];
+              [self cardIn:publishPage title:@"导入 DEB 安装包" symbol:@"shippingbox" subtitle:@"DEB → debs/"];
+              [self addButton:@"打开 Filza" symbol:@"folder.fill" action:@selector(openFilza) primary:NO];
+              [self.stack addArrangedSubview:[self sectionLabel:@"安装包文件路径"]];
+              self.debPath=[self field:@"" secure:NO];
+              self.debPath.placeholder=@"粘贴 DEB 的完整路径";
+              self.debPath.accessibilityLabel=@"DEB 安装包路径";
+              self.debPath.clearButtonMode=UITextFieldViewModeWhileEditing;
+              [self.stack addArrangedSubview:self.debPath];
+              [self addButton:@"上传至越狱源" symbol:@"arrow.up.circle.fill" action:@selector(importDEBPath) primary:YES];
+              [self addButton:@"系统文件 · 选择 DEB" symbol:@"doc.badge.plus" action:@selector(pickDEB) primary:NO];
+              [self.stack addArrangedSubview:[self label:@"仅接受 DEB · 单文件上限 20 MiB" size:12 color:mutedText()]];
+              [publishPage addArrangedSubview:[self label:@"同名 DEB 将被替换，上传前会再次确认。仅发布自己或已获授权的安装包。" size:12 color:mutedText()]];
+
+              // 03 — Settings: native color pickers, glass controls and existing credentials.
               UIStackView *settings=[self newPage];
-              [self headerIn:settings title:@"设置" subtitle:@"GitHub 连接与本地凭据"];
+              [self headerIn:settings title:@"设置" subtitle:@"让工作台拥有自己的颜色。"];
+              [self cardIn:settings title:@"主题与玻璃" symbol:@"paintpalette" subtitle:@"选择预设，或自由搭配主色与背景。"];
+              self.themePresets=[[UISegmentedControl alloc] initWithItems:@[@"薄荷",@"冰蓝",@"紫雾",@"琥珀"]];
+              [self.themePresets.heightAnchor constraintGreaterThanOrEqualToConstant:36].active=YES;
+              [self.themePresets addTarget:self action:@selector(themePresetChanged:) forControlEvents:UIControlEventValueChanged];
+              self.themePresets.accessibilityLabel=@"主题预设";
+              [self.stack addArrangedSubview:self.themePresets];
+              self.themeSummary=[self label:@"" size:12 color:mutedText()];
+              [self.stack addArrangedSubview:self.themeSummary];
+              [self addButton:@"自定义主色" symbol:@"paintbrush.pointed" action:@selector(pickAccentColor) primary:NO];
+              [self addButton:@"自定义背景色" symbol:@"circle.lefthalf.filled" action:@selector(pickBaseColor) primary:NO];
+              self.glassValue=[self sectionLabel:@"玻璃透明度"];
+              [self.stack addArrangedSubview:self.glassValue];
+              self.glassSlider=[UISlider new]; self.glassSlider.minimumValue=0; self.glassSlider.maximumValue=1;
+              self.glassSlider.continuous=YES; self.glassSlider.accessibilityLabel=@"玻璃透明度";
+              [self.glassSlider addTarget:self action:@selector(glassChanged:) forControlEvents:UIControlEventValueChanged];
+              [self.stack addArrangedSubview:self.glassSlider];
+              [self.stack addArrangedSubview:[self label:@"配色自动保存。深色主色会适当提亮，背景保持深色以保证文字清晰。系统降低透明度时使用不透明材质。" size:12 color:mutedText()]];
+              [self addButton:@"恢复默认主题" symbol:@"arrow.counterclockwise" action:@selector(resetTheme) primary:NO];
+
               NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
               [self cardIn:settings title:@"仓库配置" symbol:@"externaldrive.connected.to.line.below" subtitle:@"默认分支 · main"];
               self.build=[self field:[d stringForKey:@"buildRepo"] ?: @"qiuchun0629/iubianyi" secure:NO];
@@ -535,15 +812,17 @@ jobs:
               [self addButton:@"保存配置并测试连接" symbol:@"checkmark.circle" action:@selector(test) primary:YES];
               [self addButton:@"清除本地令牌" symbol:@"trash" action:@selector(clear) primary:NO];
               [settings addArrangedSubview:[self label:@"权限：Actions 只读 · Contents 读写 · Metadata 只读" size:12 color:mutedText()]];
-              UILabel *version=[self label:@"iu Studio  ·  V0.2.4\nRootHide / Filza Edition" size:12 color:mutedText()];
+              UILabel *version=[self label:@"iu Studio  ·  V0.2.5\nRootHide / Glass Edition" size:12 color:mutedText()];
               version.textAlignment=NSTextAlignmentCenter; [settings addArrangedSubview:version];
 
-              // Retain the original ten-second polling behavior.
+              // Retain the existing ten-second build polling.
               __weak Studio *weakSelf=self;
               self.monitorTimer=[NSTimer scheduledTimerWithTimeInterval:10 repeats:YES block:^(NSTimer *timer){
                   [weakSelf refreshBuild];
               }];
               self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStylePlain target:self action:@selector(done)];
+              [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(themeAccessibilityChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+              [self applyTheme];
               [self showPage:0];
           }
           - (void)viewDidAppear:(BOOL)animated {
@@ -557,7 +836,7 @@ jobs:
               for (UIButton *button in self.buttons) { button.enabled=!b; button.alpha=b?.55:1; }
               if (b) [self.activity startAnimating]; else [self.activity stopAnimating];
               self.build.enabled=!b; self.publish.enabled=!b; self.token.enabled=!b; self.remember.enabled=!b;
-              self.filePath.enabled=!b;
+              self.sourcePath.enabled=!b; self.debPath.enabled=!b;
           }
           - (void)notice:(NSString *)message {
               self.status.text = message;
@@ -598,7 +877,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.4" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.5" forHTTPHeaderField:@"User-Agent"];
               if (body) {
                   NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
                   if (e) { reply(0,@{},e); return; }
@@ -649,9 +928,11 @@ jobs:
                   }
               }];
           }
-          - (void)importPath {
+          - (void)importSourcePath { [self importPathFrom:self.sourcePath expected:1]; }
+          - (void)importDEBPath { [self importPathFrom:self.debPath expected:0]; }
+          - (void)importPathFrom:(UITextField *)field expected:(NSInteger)expected {
               if (![self validate]) return;
-              NSString *p = trim(self.filePath.text);
+              NSString *p = trim(field.text);
               NSURL *u = nil;
               if ([p hasPrefix:@"/"]) {
                   u = [NSURL fileURLWithPath:p];
@@ -660,10 +941,10 @@ jobs:
               }
               if (!u.isFileURL || ![u.path hasPrefix:@"/"] ||
                   (u.host.length && ![u.host.lowercaseString isEqualToString:@"localhost"])) {
-                  [self notice:@"请粘贴完整本地文件路径，例如 /var/mobile/Documents/project.zip。"];
+                  [self notice:expected==1?@"请粘贴完整 ZIP 文件路径，例如 /var/mobile/Documents/project.zip。":@"请粘贴完整 DEB 文件路径，例如 /var/mobile/Documents/package.deb。"];
                   return;
               }
-              [self prepareURL:u expected:-1];
+              [self prepareURL:u expected:expected];
           }
           - (void)receiveFileURL:(NSURL *)url {
               if (!url.isFileURL) return;
@@ -679,8 +960,16 @@ jobs:
                   self.status.text = @"当前有任务或弹窗，请完成后从 Filza 重新导入。";
                   return;
               }
-              self.filePath.text = u.path;
-              [self prepareURL:u expected:-1];
+              NSString *ext=u.pathExtension.lowercaseString;
+              if ([ext isEqualToString:@"zip"]) {
+                  [self showPage:0]; self.sourcePath.text=u.path;
+                  [self prepareURL:u expected:1];
+              } else if ([ext isEqualToString:@"deb"]) {
+                  [self showPage:1]; self.debPath.text=u.path;
+                  [self prepareURL:u expected:0];
+              } else {
+                  [self notice:@"仅支持 ZIP 源码和 DEB 安装包。"];
+              }
           }
           - (void)pickZIP { [self pick:YES]; }
           - (void)pickDEB { [self pick:NO]; }
@@ -717,7 +1006,7 @@ jobs:
               if (!u.isFileURL || !name.length || (!zip && !deb) ||
                   (expected == 1 && !zip) || (expected == 0 && !deb) ||
                   [name containsString:@"\n"] || [name containsString:@"\r"]) {
-                  [self notice:@"请选择正确的 ZIP 源码或 DEB 安装包。"]; return;
+                  [self notice:expected==1?@"构建页面仅接受 ZIP 源码，请检查文件类型。":(expected==0?@"发布页面仅接受 DEB 安装包，请检查文件类型。":@"请选择正确的 ZIP 源码或 DEB 安装包。")]; return;
               }
               NSString *repo = trim(zip?self.build.text:self.publish.text);
               NSString *token = trim(self.token.text);
@@ -853,7 +1142,7 @@ jobs:
               self.monitorEpoch++; self.monitorInFlight=NO; self.currentRun=nil;
               self.runRepo=nil;
               self.buildStatus.text=@"源码已提交，正在等待 GitHub 创建编译任务…";
-              [self showPage:1];
+              [self focusBuildStatus];
               [self refreshBuild];
           }
           - (void)renderRun {
@@ -938,6 +1227,7 @@ jobs:
               else [d removeObjectForKey:@"iuMonitorRun"];
               self.monitorEpoch++; self.monitorInFlight=NO; self.currentRun=nil; self.runRepo=nil;
               self.buildStatus.text=@"正在读取编译任务…";
+              [self focusBuildStatus];
               [self refreshBuild];
           }
           - (void)openBuild {
@@ -1035,7 +1325,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.4" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.5" forHTTPHeaderField:@"User-Agent"];
               [self working:YES message:@"正在获取临时下载地址…"];
               // The authenticated API session refuses redirects. Never send the PAT to artifact storage.
               [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
@@ -1161,8 +1451,8 @@ jobs:
           }
           @end
           int main(int argc,char *argv[]){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(AppDelegate.class));}}
-          IUSTUDIO_V024_6_EOF
-          cat > 'iuStudio/zip_deb.h' <<'IUSTUDIO_V024_7_EOF'
+          IUSTUDIO_V025_6_EOF
+          cat > 'iuStudio/zip_deb.h' <<'IUSTUDIO_V025_7_EOF'
           #ifndef IU_ZIP_DEB_H
           #define IU_ZIP_DEB_H
           #include <stdint.h>
@@ -1235,7 +1525,7 @@ jobs:
               return extracted;
           }
           #endif
-          IUSTUDIO_V024_7_EOF
+          IUSTUDIO_V025_7_EOF
           python3 - <<'PY'
           import base64, pathlib
           pathlib.Path('iuStudio/Resources/AppIcon60@2x.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAAB6klEQVR4nO3cwVGDUBRGYeJYgmsbcMaKrMFirMGKrMgFM1lowryn7z9ceOdbZgF4coUAIZen55dFeQ97b8AsDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNOQxvYKPr88fr7y/vqVXWlB2on9Xvvfi6V1C3yZtqTnVaLuPhkRCN+4cptqHjA/dlW+e1u46IIaGGBpiaIihIeNDd52GzHPOEpnoxnzzVF7cdWBS1zpW985HpprlVXaibwadsPKSnmhduY+GGBpiaEj8nuEQ21dT/3x0DS32puoHw/YL1l1dQovdEJxocl7qi0z0qHnpvf/S+OaFFrvNgyHEe4YQJxpiaIihIYaGGBpiaIihIYaGGBpiaIihIYaGGBpiaMgx7hk2qnzR1YmGGBpiaIihIYaGlA5d4bsfo7ahdOgKH9dGbUPp0GdiaIihIYaGGBpiaEjp0H6OVrfqofcd6oFrrx76NA7wMxJ7DfXY9R7jVtb6N2OXPhJvbfDxt10eDvyn3H9P9ecMT8ODIcTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQkG/PfFSr98p8IgAAAABJRU5ErkJggg=='))
