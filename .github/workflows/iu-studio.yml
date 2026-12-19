@@ -23,7 +23,7 @@ jobs:
       - name: Create iu Studio project
         run: |
           mkdir -p iuStudio/Resources iuStudio/layout/DEBIAN
-          cat > 'iuStudio/Makefile' <<'IUSTUDIO_V025_0_EOF'
+          cat > 'iuStudio/Makefile' <<'IUSTUDIO_V026_0_EOF'
           ARCHS = arm64 arm64e
           TARGET = iphone:clang:latest:15.0
           THEOS_PACKAGE_SCHEME = roothide
@@ -36,18 +36,18 @@ jobs:
           iuStudio_CODESIGN_FLAGS = -Sentitlements.plist
           iuStudio_INSTALL_PATH = /Applications
           include $(THEOS_MAKE_PATH)/application.mk
-          IUSTUDIO_V025_0_EOF
-          cat > 'iuStudio/control' <<'IUSTUDIO_V025_1_EOF'
+          IUSTUDIO_V026_0_EOF
+          cat > 'iuStudio/control' <<'IUSTUDIO_V026_1_EOF'
           Package: com.iu.studio
           Name: iu Studio
-          Version: 0.2.5
+          Version: 0.2.6
           Architecture: iphoneos-arm64e
           Description: Upload your own Theos projects and DEBs to GitHub.
           Maintainer: iu
           Author: iu
           Section: Utilities
-          IUSTUDIO_V025_1_EOF
-          cat > 'iuStudio/entitlements.plist' <<'IUSTUDIO_V025_2_EOF'
+          IUSTUDIO_V026_1_EOF
+          cat > 'iuStudio/entitlements.plist' <<'IUSTUDIO_V026_2_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -64,8 +64,8 @@ jobs:
           	<true/>
           </dict>
           </plist>
-          IUSTUDIO_V025_2_EOF
-          cat > 'iuStudio/Resources/Info.plist' <<'IUSTUDIO_V025_3_EOF'
+          IUSTUDIO_V026_2_EOF
+          cat > 'iuStudio/Resources/Info.plist' <<'IUSTUDIO_V026_3_EOF'
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
           <plist version="1.0">
@@ -95,9 +95,9 @@ jobs:
           	<key>CFBundlePackageType</key>
           	<string>APPL</string>
           	<key>CFBundleShortVersionString</key>
-          	<string>0.2.5</string>
+          	<string>0.2.6</string>
           	<key>CFBundleVersion</key>
-          	<string>25</string>
+          	<string>26</string>
           	<key>LSRequiresIPhoneOS</key>
           	<true/>
           	<key>MinimumOSVersion</key>
@@ -170,18 +170,18 @@ jobs:
           	<true/>
           </dict>
           </plist>
-          IUSTUDIO_V025_3_EOF
-          cat > 'iuStudio/layout/DEBIAN/postinst' <<'IUSTUDIO_V025_4_EOF'
+          IUSTUDIO_V026_3_EOF
+          cat > 'iuStudio/layout/DEBIAN/postinst' <<'IUSTUDIO_V026_4_EOF'
           #!/bin/sh
           if command -v uicache >/dev/null 2>&1; then uicache -a >/dev/null 2>&1 || true; fi
           exit 0
-          IUSTUDIO_V025_4_EOF
-          cat > 'iuStudio/layout/DEBIAN/postrm' <<'IUSTUDIO_V025_5_EOF'
+          IUSTUDIO_V026_4_EOF
+          cat > 'iuStudio/layout/DEBIAN/postrm' <<'IUSTUDIO_V026_5_EOF'
           #!/bin/sh
           if command -v uicache >/dev/null 2>&1; then uicache -a >/dev/null 2>&1 || true; fi
           exit 0
-          IUSTUDIO_V025_5_EOF
-          cat > 'iuStudio/main.m' <<'IUSTUDIO_V025_6_EOF'
+          IUSTUDIO_V026_5_EOF
+          cat > 'iuStudio/main.m' <<'IUSTUDIO_V026_6_EOF'
           #import <UIKit/UIKit.h>
           #import <QuartzCore/QuartzCore.h>
           #import <Security/Security.h>
@@ -301,6 +301,18 @@ jobs:
                   return NO;
               }
           }
+          static NSString *iuString(id value);
+          static NSDictionary *iuDict(id value) {
+              return [value isKindOfClass:NSDictionary.class]?value:@{};
+          }
+          static BOOL iuGitSHA(NSString *sha) {
+              if (sha.length!=40) return NO;
+              NSCharacterSet *bad=[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"] invertedSet];
+              return [sha rangeOfCharacterFromSet:bad].location==NSNotFound;
+          }
+          static NSString *const iuBuildMarkerPath=@"incoming/build-request.json";
+          static NSString *const iuBuildWorkflowVersion=@"# iu-studio-build-request-v1";
+          static const NSTimeInterval iuBuildMatchTimeout=120;
           typedef void (^Reply)(NSInteger,NSDictionary *,NSError *);
           @interface Studio : UIViewController <UIDocumentPickerDelegate,NSURLSessionTaskDelegate,UITabBarDelegate,UIColorPickerViewControllerDelegate>
           @property(nonatomic,strong) UITextField *build;
@@ -350,7 +362,15 @@ jobs:
           @property(nonatomic,assign) BOOL monitorInFlight;
           @property(nonatomic,assign) NSUInteger monitorEpoch;
           - (void)refreshBuild;
-          - (void)trackCommit:(NSString *)sha repo:(NSString *)repo;
+          - (void)trackCommit:(NSString *)sha repo:(NSString *)repo uncertain:(BOOL)uncertain;
+          - (void)showPendingBuild:(NSString *)sha;
+          - (void)beginBuild:(NSData *)data repo:(NSString *)repo token:(NSString *)token;
+          - (void)checkBuildWorkflow:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base;
+          - (void)readBuildTree:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base;
+          - (void)createBuildTree:(NSString *)blob includeSource:(BOOL)includeSource repo:(NSString *)repo token:(NSString *)token base:(NSString *)base tree:(NSString *)tree;
+          - (void)createBuildCommit:(NSString *)tree base:(NSString *)base repo:(NSString *)repo token:(NSString *)token includeSource:(BOOL)includeSource;
+          - (void)pushBuildCommit:(NSString *)sha repo:(NSString *)repo token:(NSString *)token;
+          - (void)buildFailure:(NSString *)stage code:(NSInteger)code error:(NSError *)error;
           - (void)fetchArtifact:(NSDictionary *)art repo:(NSString *)repo token:(NSString *)token runID:(NSNumber *)rid;
           - (void)showDownloads;
           - (void)receiveFileURL:(NSURL *)url;
@@ -732,14 +752,17 @@ jobs:
               [self.stack addArrangedSubview:self.sourcePath];
               [self addButton:@"导入源码并构建" symbol:@"hammer.fill" action:@selector(importSourcePath) primary:YES];
               [self addButton:@"系统文件 · 选择 ZIP" symbol:@"doc.badge.plus" action:@selector(pickZIP) primary:NO];
-              [self.stack addArrangedSubview:[self label:@"仅接受 ZIP · 单文件上限 20 MiB" size:12 color:mutedText()]];
+              [self.stack addArrangedSubview:[self label:@"仅接受 ZIP · 单文件上限 20 MiB · 相同源码也可重新构建" size:12 color:mutedText()]];
 
               self.buildCard=[self cardIn:buildPage title:@"当前构建任务" symbol:@"waveform.path" subtitle:nil];
               self.buildStatus=[self label:@"等待读取编译任务…" size:16 color:primaryText()];
               [self.stack addArrangedSubview:self.buildStatus];
-              [self.stack addArrangedSubview:[self label:@"前台每 10 秒刷新 · 实际运行时长" size:12 color:mutedText()]];
+              [self.stack addArrangedSubview:[self label:@"前台每 10 秒刷新 · 2 分钟未匹配任务时提示异常" size:12 color:mutedText()]];
               [self addButton:@"下载编译产物" symbol:@"arrow.down.to.line" action:@selector(downloadBuild) primary:YES];
               [self addButton:@"刷新编译状态" symbol:@"arrow.clockwise" action:@selector(refreshBuild) primary:NO];
+              [self addButton:@"重新构建（无需 ZIP）" symbol:@"arrow.triangle.2.circlepath" action:@selector(rebuild) primary:NO];
+              [self.stack addArrangedSubview:[self label:@"重新构建将使用编译仓库 main 分支中的最新源码。" size:12 color:mutedText()]];
+              [self addButton:@"查看 GitHub 详细日志" symbol:@"doc.text.magnifyingglass" action:@selector(openRunLogs) primary:NO];
               [self cardIn:buildPage title:@"记录与文件" symbol:@"archivebox" subtitle:@"编译历史与本地安装包"];
               [self addButton:@"最近编译记录" symbol:@"clock.arrow.circlepath" action:@selector(openBuild) primary:NO];
               [self addButton:@"已下载文件" symbol:@"folder" action:@selector(showDownloads) primary:NO];
@@ -812,7 +835,7 @@ jobs:
               [self addButton:@"保存配置并测试连接" symbol:@"checkmark.circle" action:@selector(test) primary:YES];
               [self addButton:@"清除本地令牌" symbol:@"trash" action:@selector(clear) primary:NO];
               [settings addArrangedSubview:[self label:@"权限：Actions 只读 · Contents 读写 · Metadata 只读" size:12 color:mutedText()]];
-              UILabel *version=[self label:@"iu Studio  ·  V0.2.5\nRootHide / Glass Edition" size:12 color:mutedText()];
+              UILabel *version=[self label:@"iu Studio  ·  V0.2.6\nRootHide / Glass Edition" size:12 color:mutedText()];
               version.textAlignment=NSTextAlignmentCenter; [settings addArrangedSubview:version];
 
               // Retain the existing ten-second build polling.
@@ -877,7 +900,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.5" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.6" forHTTPHeaderField:@"User-Agent"];
               if (body) {
                   NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
                   if (e) { reply(0,@{},e); return; }
@@ -1061,25 +1084,161 @@ jobs:
               });
           }
           - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip {
+              if (zip) {
+                  [self beginBuild:data repo:repo token:token];
+                  return;
+              }
               NSString *suffix=[@"contents/" stringByAppendingString:path];
               [self working:YES message:@"正在检查同名文件…"];
               [self request:@"GET" url:api(repo,suffix,@"main") token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e){
                   if(e||(code!=200&&code!=404)){[self working:NO message:[self error:code network:e]];return;}
                   NSString *sha=[j[@"sha"] isKindOfClass:NSString.class]?j[@"sha"]:nil;
                   if(code==200&&!sha.length){[self working:NO message:@"同名路径不是可更新的文件。"];return;}
-                  NSMutableDictionary *body=[@{@"message":zip?@"iu Studio: upload source":@"iu Studio: publish DEB",@"branch":@"main",@"content":[data base64EncodedStringWithOptions:0]} mutableCopy];
+                  NSMutableDictionary *body=[@{@"message":@"iu Studio: publish DEB",@"branch":@"main",@"content":[data base64EncodedStringWithOptions:0]} mutableCopy];
                   if(sha.length)body[@"sha"]=sha;
                   [self working:YES message:@"正在上传，请保持应用打开…"];
                   [self request:@"PUT" url:api(repo,suffix,nil) token:token body:body reply:^(NSInteger result,NSDictionary *j2,NSError *e2){
                       if(!e2&&(result==200||result==201)) {
-                          [self working:NO message:zip?@"源码已提交，正在跟踪本次编译。":@"DEB 已提交，请等待软件源部署后刷新 Sileo。"];
-                          if (zip) {
-                              NSDictionary *commit=[j2[@"commit"] isKindOfClass:NSDictionary.class]?j2[@"commit"]:@{};
-                              NSString *sha=[commit[@"sha"] isKindOfClass:NSString.class]?commit[@"sha"]:nil;
-                              [self trackCommit:sha repo:repo];
-                          }
+                          [self working:NO message:@"DEB 已提交，请等待软件源部署后刷新 Sileo。"];
                       } else [self working:NO message:[self error:result network:e2]];
                   }];
+              }];
+          }
+
+          #pragma mark - Atomic build requests (Contents read/write, Actions read-only)
+
+          // The ZIP and a fresh request marker are committed together. No workflow
+          // dispatch permission, duplicate push, or ZIP-content mutation is required.
+          - (void)buildFailure:(NSString *)stage code:(NSInteger)code error:(NSError *)error {
+              NSString *detail=[self error:code network:error];
+              if (!error && (code==409 || code==422))
+                  detail=@"提交冲突或仓库规则拒绝更新，请检查 main 分支后重试。不会强制覆盖其他提交。";
+              NSString *message=[NSString stringWithFormat:@"%@失败：%@",stage,detail];
+              [self working:NO message:message];
+              [self notice:message];
+          }
+          - (void)rebuild {
+              if (![self validate] || self.presentedViewController) return;
+              NSString *repo=trim(self.build.text), *token=trim(self.token.text);
+              UIAlertController *a=[UIAlertController alertControllerWithTitle:@"重新构建" message:[NSString stringWithFormat:@"使用 %@ 的 main 分支中现有的 incoming/project.zip 创建一次新构建，不需要再次上传 ZIP。",repo] preferredStyle:UIAlertControllerStyleAlert];
+              [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+              [a addAction:[UIAlertAction actionWithTitle:@"开始构建" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                  [self beginBuild:nil repo:repo token:token];
+              }]];
+              [self presentViewController:a animated:YES completion:nil];
+          }
+          - (void)openRunLogs {
+              NSString *repo=trim(self.build.text);
+              if (!validRepo(repo)) { [self notice:@"请先填写正确的编译仓库。"]; return; }
+              NSNumber *rid=[self.runRepo isEqualToString:repo] && [self.currentRun[@"id"] isKindOfClass:NSNumber.class]?self.currentRun[@"id"]:nil;
+              NSURLComponents *c=[NSURLComponents new];
+              c.scheme=@"https"; c.host=@"github.com";
+              c.path=rid?[NSString stringWithFormat:@"/%@/actions/runs/%@",repo,rid]:[NSString stringWithFormat:@"/%@/actions/workflows/iu-project.yml",repo];
+              if (c.URL) [UIApplication.sharedApplication openURL:c.URL options:@{} completionHandler:nil];
+          }
+          - (void)beginBuild:(NSData *)data repo:(NSString *)repo token:(NSString *)token {
+              if (self.busy) return;
+              [self working:YES message:@"正在检查编译工作流…"];
+              [self request:@"GET" url:api(repo,@"actions/workflows/iu-project.yml",nil) token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (e || code!=200) {
+                      [self buildFailure:@"读取 iu-project.yml（请检查 Actions 只读权限）" code:code error:e]; return;
+                  }
+                  if (![iuString(j[@"state"]) isEqualToString:@"active"]) {
+                      [self working:NO message:@"编译工作流未启用。"];
+                      [self notice:@"请在 GitHub Actions 中启用 iu-project.yml，再重新构建。"]; return;
+                  }
+                  [self request:@"GET" url:api(repo,@"git/ref/heads/main",nil) token:token body:nil reply:^(NSInteger c,NSDictionary *r,NSError *err) {
+                      if (err || c!=200) { [self buildFailure:@"读取 main 分支" code:c error:err]; return; }
+                      NSString *base=iuString(iuDict(r[@"object"])[@"sha"]);
+                      if (!iuGitSHA(base)) { [self buildFailure:@"读取 main 提交" code:0 error:nil]; return; }
+                      [self checkBuildWorkflow:data repo:repo token:token base:base];
+                  }];
+              }];
+          }
+          - (void)checkBuildWorkflow:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base {
+              // Read the workflow at the exact parent commit, not a moving branch.
+              [self request:@"GET" url:api(repo,@"contents/.github/workflows/iu-project.yml",base) token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (e || code!=200) { [self buildFailure:@"检查构建触发配置" code:code error:e]; return; }
+                  NSData *raw=[[NSData alloc] initWithBase64EncodedString:iuString(j[@"content"]) options:NSDataBase64DecodingIgnoreUnknownCharacters];
+                  NSString *workflow=raw?[[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding]:nil;
+                  if (![workflow containsString:iuBuildWorkflowVersion] || ![workflow containsString:iuBuildMarkerPath]) {
+                      [self working:NO message:@"需要先升级 iu-project.yml。"];
+                      [self notice:@"请先在 GitHub 覆盖 V0.2.6 配套的 iu-project.yml，再重新构建。旧工作流不支持构建请求标记。"]; return;
+                  }
+                  [self readBuildTree:data repo:repo token:token base:base];
+              }];
+          }
+          - (void)readBuildTree:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base {
+              [self working:YES message:@"正在准备本次构建提交…"];
+              [self request:@"GET" url:api(repo,[@"git/commits/" stringByAppendingString:base],nil) token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (e || code!=200) { [self buildFailure:@"读取仓库文件树" code:code error:e]; return; }
+                  NSString *tree=iuString(iuDict(j[@"tree"])[@"sha"]);
+                  if (!iuGitSHA(tree)) { [self buildFailure:@"读取文件树 SHA" code:0 error:nil]; return; }
+                  if (data) {
+                      [self working:YES message:@"正在上传源码 ZIP，请保持应用打开…"];
+                      NSDictionary *body=@{@"content":[data base64EncodedStringWithOptions:0],@"encoding":@"base64"};
+                      [self request:@"POST" url:api(repo,@"git/blobs",nil) token:token body:body reply:^(NSInteger c,NSDictionary *r,NSError *err) {
+                          NSString *blob=iuString(r[@"sha"]);
+                          if (err || c!=201 || !iuGitSHA(blob)) { [self buildFailure:@"上传源码 ZIP" code:c error:err]; return; }
+                          [self createBuildTree:blob includeSource:YES repo:repo token:token base:base tree:tree];
+                      }];
+                  } else {
+                      [self request:@"GET" url:api(repo,@"contents/incoming/project.zip",base) token:token body:nil reply:^(NSInteger c,NSDictionary *r,NSError *err) {
+                          if (!err && c==404) {
+                              [self working:NO message:@"编译仓库中还没有源码 ZIP。"];
+                              [self notice:@"请先导入一次源码 ZIP，再使用重新构建。"]; return;
+                          }
+                          NSString *blob=iuString(r[@"sha"]);
+                          if (err || c!=200 || !iuGitSHA(blob) || ![iuString(r[@"type"]) isEqualToString:@"file"]) {
+                              [self buildFailure:@"检查仓库中的源码 ZIP" code:c error:err]; return;
+                          }
+                          [self createBuildTree:blob includeSource:NO repo:repo token:token base:base tree:tree];
+                      }];
+                  }
+              }];
+          }
+          - (void)createBuildTree:(NSString *)blob includeSource:(BOOL)includeSource repo:(NSString *)repo token:(NSString *)token base:(NSString *)base tree:(NSString *)tree {
+              NSString *requestID=NSUUID.UUID.UUIDString;
+              NSISO8601DateFormatter *clock=[NSISO8601DateFormatter new];
+              NSDictionary *marker=@{@"schema":@1,@"request_id":requestID,@"source_sha":blob,
+                  @"requested_at":[clock stringFromDate:NSDate.date],@"kind":includeSource?@"upload":@"rebuild"};
+              NSData *encoded=[NSJSONSerialization dataWithJSONObject:marker options:NSJSONWritingSortedKeys error:NULL];
+              NSString *markerText=encoded?[[NSString alloc] initWithData:encoded encoding:NSUTF8StringEncoding]:nil;
+              if (!markerText.length) { [self buildFailure:@"生成构建请求" code:0 error:nil]; return; }
+              NSMutableArray *entries=[NSMutableArray new];
+              if (includeSource) [entries addObject:@{@"path":@"incoming/project.zip",@"mode":@"100644",@"type":@"blob",@"sha":blob}];
+              [entries addObject:@{@"path":iuBuildMarkerPath,@"mode":@"100644",@"type":@"blob",@"content":[markerText stringByAppendingString:@"\n"]}];
+              [self working:YES message:@"正在生成唯一构建请求…"];
+              [self request:@"POST" url:api(repo,@"git/trees",nil) token:token body:@{@"base_tree":tree,@"tree":entries} reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  NSString *newTree=iuString(j[@"sha"]);
+                  if (e || code!=201 || !iuGitSHA(newTree)) { [self buildFailure:@"创建构建文件树" code:code error:e]; return; }
+                  [self createBuildCommit:newTree base:base repo:repo token:token includeSource:includeSource];
+              }];
+          }
+          - (void)createBuildCommit:(NSString *)tree base:(NSString *)base repo:(NSString *)repo token:(NSString *)token includeSource:(BOOL)includeSource {
+              NSDictionary *body=@{@"message":includeSource?@"iu Studio: upload and build source":@"iu Studio: rebuild source",
+                  @"tree":tree,@"parents":@[base]};
+              [self request:@"POST" url:api(repo,@"git/commits",nil) token:token body:body reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  NSString *sha=iuString(j[@"sha"]);
+                  if (e || code!=201 || !iuGitSHA(sha)) { [self buildFailure:@"创建构建提交" code:code error:e]; return; }
+                  [self pushBuildCommit:sha repo:repo token:token];
+              }];
+          }
+          - (void)pushBuildCommit:(NSString *)sha repo:(NSString *)repo token:(NSString *)token {
+              [self working:YES message:@"正在提交构建请求至 main…"];
+              // Non-forced update: concurrent changes to main cannot be overwritten.
+              [self request:@"PATCH" url:api(repo,@"git/refs/heads/main",nil) token:token body:@{@"sha":sha,@"force":@NO} reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (!e && code==200 && [iuString(iuDict(j[@"object"])[@"sha"]) isEqualToString:sha]) {
+                      [self working:NO message:@"构建请求已提交，正在等待 GitHub 创建任务。"];
+                      [self trackCommit:sha repo:repo uncertain:NO];
+                  } else if (e || code==200 || code==0 || code>=500) {
+                      // A network interruption may occur after GitHub has updated main.
+                      // Track this exact SHA; never automatically push another request.
+                      [self working:NO message:@"提交结果暂未确认，正在检查对应编译任务。"];
+                      [self trackCommit:sha repo:repo uncertain:YES];
+                  } else {
+                      [self buildFailure:@"更新 main 分支" code:code error:e];
+                  }
               }];
           }
 
@@ -1133,15 +1292,45 @@ jobs:
               c.queryItems=q;
               return c.URL;
           }
-          - (void)trackCommit:(NSString *)sha repo:(NSString *)repo {
+          - (void)showPendingBuild:(NSString *)sha {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              NSTimeInterval now=NSDate.date.timeIntervalSince1970;
+              NSTimeInterval since=[d doubleForKey:@"iuMonitorSince"];
+              if (since<=0 || since>now) {
+                  since=now; [d setDouble:since forKey:@"iuMonitorSince"];
+              }
+              NSTimeInterval elapsed=MAX(0,now-since);
+              BOOL uncertain=[d boolForKey:@"iuMonitorUnconfirmed"];
+              BOOL timedOut=elapsed>=iuBuildMatchTimeout;
+              NSString *heading=timedOut?@"尚未找到本次编译任务":(uncertain?@"正在确认构建提交":@"已提交 · 等待匹配编译任务");
+              NSString *shortSHA=sha.length>7?[sha substringToIndex:7]:sha;
+              NSString *detail=timedOut?
+                  (uncertain?@"提交结果未确认，请先检查 GitHub 提交与 Actions 记录，再决定是否重新构建。":
+                   @"GitHub 尚未返回匹配任务，请检查工作流触发条件或 Actions 队列。"):
+                  (uncertain?@"网络中断，正在核对本次提交。":@"正在等待 GitHub 创建本次提交对应的任务。");
+              UIColor *color=timedOut?[UIColor colorWithRed:1 green:.58 blue:.55 alpha:1]:[UIColor colorWithRed:.96 green:.78 blue:.40 alpha:1];
+              NSMutableAttributedString *display=[[NSMutableAttributedString alloc] initWithString:heading attributes:@{
+                  NSForegroundColorAttributeName:color,NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]}];
+              [display appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\n" stringByAppendingString:iuDuration(elapsed)] attributes:@{
+                  NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:30 weight:UIFontWeightSemibold]}]];
+              NSString *body=[NSString stringWithFormat:@"\n提交 %@ · 已等待\n%@\n仍会每 10 秒查询，不会自动重复提交。",shortSHA,detail];
+              [display appendAttributedString:[[NSAttributedString alloc] initWithString:body attributes:@{
+                  NSForegroundColorAttributeName:mutedText(),NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]}]];
+              NSMutableParagraphStyle *paragraph=[NSMutableParagraphStyle new]; paragraph.lineSpacing=4; paragraph.paragraphSpacing=5;
+              [display addAttribute:NSParagraphStyleAttributeName value:paragraph range:NSMakeRange(0,display.length)];
+              self.buildStatus.attributedText=display;
+          }
+          - (void)trackCommit:(NSString *)sha repo:(NSString *)repo uncertain:(BOOL)uncertain {
+              if (!iuGitSHA(sha)) { [self notice:@"无法确认本次提交 SHA，请查看 GitHub 编译记录。"]; return; }
               NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
               [d setObject:repo forKey:@"iuMonitorRepo"];
-              if (sha.length) [d setObject:sha forKey:@"iuMonitorSHA"];
-              else [d removeObjectForKey:@"iuMonitorSHA"];
+              [d setObject:sha forKey:@"iuMonitorSHA"];
+              [d setDouble:NSDate.date.timeIntervalSince1970 forKey:@"iuMonitorSince"];
+              [d setBool:uncertain forKey:@"iuMonitorUnconfirmed"];
               [d removeObjectForKey:@"iuMonitorRun"];
               self.monitorEpoch++; self.monitorInFlight=NO; self.currentRun=nil;
               self.runRepo=nil;
-              self.buildStatus.text=@"源码已提交，正在等待 GitHub 创建编译任务…";
+              [self showPendingBuild:sha];
               [self focusBuildStatus];
               [self refreshBuild];
           }
@@ -1181,12 +1370,14 @@ jobs:
                   self.buildStatus.text=@"填写编译仓库和令牌后，即可查看编译状态。";
                   return;
               }
-              if (self.currentRun && [self.runRepo isEqualToString:repo]) [self renderRun];
+              if (self.currentRun && ![self.runRepo isEqualToString:repo]) { self.currentRun=nil; self.runRepo=nil; }
+              if (self.currentRun) [self renderRun];
               if (self.monitorInFlight) return;
               NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
               BOOL matching=[[d stringForKey:@"iuMonitorRepo"] isEqualToString:repo];
               NSString *sha=matching?[d stringForKey:@"iuMonitorSHA"]:nil;
               NSNumber *runID=matching?iuNumber([d objectForKey:@"iuMonitorRun"]):nil;
+              if (sha.length && !runID && !self.currentRun) [self showPendingBuild:sha];
               NSURL *url=runID?api(repo,[NSString stringWithFormat:@"actions/runs/%@",runID],nil):iuRunsURL(repo,sha,1);
               NSUInteger epoch=self.monitorEpoch;
               self.monitorInFlight=YES;
@@ -1206,16 +1397,21 @@ jobs:
                   NSDictionary *run=[item isKindOfClass:NSDictionary.class]?item:nil;
                   if (!iuNumber(run[@"id"])) {
                       self.currentRun=nil; self.runRepo=nil;
-                      self.buildStatus.text=sha.length?@"已提交源码，等待匹配的编译任务。若一直没有任务，请检查工作流触发条件。":@"暂时没有编译记录。";
+                      if (sha.length) [self showPendingBuild:sha];
+                      else self.buildStatus.text=@"暂时没有编译记录。";
                       return;
                   }
                   if (sha.length && ![iuString(run[@"head_sha"]) isEqualToString:sha]) {
                       self.currentRun=nil; self.runRepo=nil;
-                      self.buildStatus.text=@"等待本次源码对应的编译任务…";
+                      [self showPendingBuild:sha];
                       return;
                   }
                   self.currentRun=run; self.runRepo=repo;
-                  if (sha.length && !runID) [d setObject:run[@"id"] forKey:@"iuMonitorRun"];
+                  if (sha.length && !runID) {
+                      [d setObject:run[@"id"] forKey:@"iuMonitorRun"];
+                      [d removeObjectForKey:@"iuMonitorSince"];
+                      [d removeObjectForKey:@"iuMonitorUnconfirmed"];
+                  }
                   [self renderRun];
               }];
           }
@@ -1223,6 +1419,8 @@ jobs:
               NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
               [d setObject:repo forKey:@"iuMonitorRepo"];
               [d removeObjectForKey:@"iuMonitorSHA"];
+              [d removeObjectForKey:@"iuMonitorSince"];
+              [d removeObjectForKey:@"iuMonitorUnconfirmed"];
               if (runID) [d setObject:runID forKey:@"iuMonitorRun"];
               else [d removeObjectForKey:@"iuMonitorRun"];
               self.monitorEpoch++; self.monitorInFlight=NO; self.currentRun=nil; self.runRepo=nil;
@@ -1325,7 +1523,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.5" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.6" forHTTPHeaderField:@"User-Agent"];
               [self working:YES message:@"正在获取临时下载地址…"];
               // The authenticated API session refuses redirects. Never send the PAT to artifact storage.
               [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
@@ -1451,8 +1649,8 @@ jobs:
           }
           @end
           int main(int argc,char *argv[]){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(AppDelegate.class));}}
-          IUSTUDIO_V025_6_EOF
-          cat > 'iuStudio/zip_deb.h' <<'IUSTUDIO_V025_7_EOF'
+          IUSTUDIO_V026_6_EOF
+          cat > 'iuStudio/zip_deb.h' <<'IUSTUDIO_V026_7_EOF'
           #ifndef IU_ZIP_DEB_H
           #define IU_ZIP_DEB_H
           #include <stdint.h>
@@ -1525,7 +1723,7 @@ jobs:
               return extracted;
           }
           #endif
-          IUSTUDIO_V025_7_EOF
+          IUSTUDIO_V026_7_EOF
           python3 - <<'PY'
           import base64, pathlib
           pathlib.Path('iuStudio/Resources/AppIcon60@2x.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAAB6klEQVR4nO3cwVGDUBRGYeJYgmsbcMaKrMFirMGKrMgFM1lowryn7z9ceOdbZgF4coUAIZen55dFeQ97b8AsDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNOQxvYKPr88fr7y/vqVXWlB2on9Xvvfi6V1C3yZtqTnVaLuPhkRCN+4cptqHjA/dlW+e1u46IIaGGBpiaIihIeNDd52GzHPOEpnoxnzzVF7cdWBS1zpW985HpprlVXaibwadsPKSnmhduY+GGBpiaEj8nuEQ21dT/3x0DS32puoHw/YL1l1dQovdEJxocl7qi0z0qHnpvf/S+OaFFrvNgyHEe4YQJxpiaIihIYaGGBpiaIihIYaGGBpiaIihIYaGGBpiaMgx7hk2qnzR1YmGGBpiaIihIYaGlA5d4bsfo7ahdOgKH9dGbUPp0GdiaIihIYaGGBpiaEjp0H6OVrfqofcd6oFrrx76NA7wMxJ7DfXY9R7jVtb6N2OXPhJvbfDxt10eDvyn3H9P9ecMT8ODIcTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQkG/PfFSr98p8IgAAAABJRU5ErkJggg=='))
