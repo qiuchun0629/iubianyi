@@ -324,4 +324,84 @@ jobs:
           - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
               NSURL *u=urls.firstObject; BOOL zip=self.zip;
               NSString *repo=self.pendingRepo,*token=self.pendingToken;
-              self.pendingRepo=nil; self.pendingT
+              self.pendingRepo=nil; self.pendingToken=nil;
+              NSString *name=u.lastPathComponent;
+              if (!u || ![u.pathExtension.lowercaseString isEqualToString:zip?@"zip":@"deb"] || [name containsString:@"\n"] || [name containsString:@"\r"]) {
+                  [self working:NO message:@"请选择正确的 ZIP 或 DEB 文件。"]; return;
+              }
+              NSString *path=zip?@"incoming/project.zip":[@"debs/" stringByAppendingString:name];
+              UIAlertController *a=[UIAlertController alertControllerWithTitle:@"确认上传" message:[NSString stringWithFormat:@"%@\n→ %@ / main / %@\n同名文件会被替换，请确认可公开发布。",name,repo,path] preferredStyle:UIAlertControllerStyleAlert];
+              [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+              [a addAction:[UIAlertAction actionWithTitle:@"上传" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                  [self working:YES message:@"正在读取文件…"];
+                  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
+                      BOOL scoped=[u startAccessingSecurityScopedResource];
+                      NSNumber *size=nil; BOOL ok=[u getResourceValue:&size forKey:NSURLFileSizeKey error:NULL];
+                      NSData *data=ok&&size.unsignedLongLongValue>0&&size.unsignedLongLongValue<=20*1024*1024?[NSData dataWithContentsOfURL:u]:nil;
+                      if(scoped)[u stopAccessingSecurityScopedResource];
+                      dispatch_async(dispatch_get_main_queue(),^{
+                          if(!data.length||data.length>20*1024*1024){[self working:NO message:@"无法读取文件，或超过 20 MiB。"];return;}
+                          const unsigned char *b=data.bytes;
+                          BOOL magic=zip?(data.length>=4&&b[0]=='P'&&b[1]=='K'):(data.length>=8&&memcmp(b,"!<arch>\n",8)==0);
+                          if(!magic){[self working:NO message:@"文件内容与格式不符。"];return;}
+                          [self upload:data repo:repo path:path token:token zip:zip];
+                      });
+                  });
+              }]];
+              if (self.presentedViewController == controller) {
+                  [controller dismissViewControllerAnimated:YES completion:^{ [self presentViewController:a animated:YES completion:nil]; }];
+              } else {
+                  dispatch_async(dispatch_get_main_queue(), ^{ [self presentViewController:a animated:YES completion:nil]; });
+              }
+          }
+          - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip {
+              NSString *suffix=[@"contents/" stringByAppendingString:path];
+              [self working:YES message:@"正在检查同名文件…"];
+              [self request:@"GET" url:api(repo,suffix,@"main") token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e){
+                  if(e||(code!=200&&code!=404)){[self working:NO message:[self error:code network:e]];return;}
+                  NSString *sha=[j[@"sha"] isKindOfClass:NSString.class]?j[@"sha"]:nil;
+                  if(code==200&&!sha.length){[self working:NO message:@"同名路径不是可更新的文件。"];return;}
+                  NSMutableDictionary *body=[@{@"message":zip?@"iu Studio: upload source":@"iu Studio: publish DEB",@"branch":@"main",@"content":[data base64EncodedStringWithOptions:0]} mutableCopy];
+                  if(sha.length)body[@"sha"]=sha;
+                  [self working:YES message:@"正在上传，请保持应用打开…"];
+                  [self request:@"PUT" url:api(repo,suffix,nil) token:token body:body reply:^(NSInteger result,NSDictionary *j2,NSError *e2){
+                      if(!e2&&(result==200||result==201))
+                          [self working:NO message:zip?@"源码已提交；若文件有变化且通用工作流已配置，将自动编译。":@"DEB 已提交，请等待软件源部署后刷新 Sileo。"];
+                      else [self working:NO message:[self error:result network:e2]];
+                  }];
+              }];
+          }
+          - (void)openBuild {
+              NSString *r=trim(self.build.text);
+              if(!validRepo(r)){[self working:NO message:@"编译仓库格式不正确。"];return;}
+              [UIApplication.sharedApplication openURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://github.com/%@/actions/workflows/iu-project.yml",r]] options:@{} completionHandler:nil];
+          }
+          @end
+          @interface AppDelegate : UIResponder <UIApplicationDelegate>
+          @property(nonatomic,strong) UIWindow *window;
+          @end
+          @implementation AppDelegate
+          - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+              self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+              UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:[Studio new]];
+              nav.navigationBar.tintColor=mint(); self.window.rootViewController=nav; [self.window makeKeyAndVisible]; return YES;
+          }
+          @end
+          int main(int argc,char *argv[]){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(AppDelegate.class));}}
+          IUSTUDIO_FILE_6_EOF
+          python3 - <<'PY'
+          import base64, pathlib
+          pathlib.Path('iuStudio/Resources/AppIcon60@2x.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAAB6klEQVR4nO3cwVGDUBRGYeJYgmsbcMaKrMFirMGKrMgFM1lowryn7z9ceOdbZgF4coUAIZen55dFeQ97b8AsDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNOQxvYKPr88fr7y/vqVXWlB2on9Xvvfi6V1C3yZtqTnVaLuPhkRCN+4cptqHjA/dlW+e1u46IIaGGBpiaIihIeNDd52GzHPOEpnoxnzzVF7cdWBS1zpW985HpprlVXaibwadsPKSnmhduY+GGBpiaEj8nuEQ21dT/3x0DS32puoHw/YL1l1dQovdEJxocl7qi0z0qHnpvf/S+OaFFrvNgyHEe4YQJxpiaIihIYaGGBpiaIihIYaGGBpiaIihIYaGGBpiaMgx7hk2qnzR1YmGGBpiaIihIYaGlA5d4bsfo7ahdOgKH9dGbUPp0GdiaIihIYaGGBpiaEjp0H6OVrfqofcd6oFrrx76NA7wMxJ7DfXY9R7jVtb6N2OXPhJvbfDxt10eDvyn3H9P9ecMT8ODIcTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQkG/PfFSr98p8IgAAAABJRU5ErkJggg=='))
+          pathlib.Path('iuStudio/Resources/AppIcon60@3x.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAC40lEQVR4nO3dUW5SQRiAUWpcgs9uwMQVuQYX4xpckSvygcQ02s/ABWaGzjmPTUtuuR//JTADL58+fznBWz7MPgDWJQ6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA7Sx9kH8IYfv37+9ZPvX79NOZLNvSz12ef/ZvGaRAZbJY7/Z/GaRIZZ4jnH5WVc+8vcYn4cB062PsaYHwfLmhzH4RlgeAxgcpBmxnHjo9/weDSTgyQOkjhI4iCJgzQzjhvfJfEmy6OZHKTJcRx+9BsbA5gcpPlxHJgBxsYY8+M4XXmylTHMKivBziwTXMpacZxZYLyIFeNgEUs852BN4iCJgyQOkjhI4iCtuJF6mEuWKD/0JZYL10jPepln09c5rl25fvfTc2Dp/PhEdrysTN+AeezWxm/FWGVyDNtlf8tdfJfH7o3neOT8WGJy2GW/pvlxjBzy0/fYrXALl7ORmmSvLGn+ZYVliYMkDpI4SOIgiYMkDpI4SOIgiYMkDpI4SOIgiYMkDpI4SOIgiYMkDpI4SOIgiYO09S77A7baD2FykMRBEgdJHCRxkMRBEgdJHKS94ngHX82x3WeCsaa94ngHL35v9JlgrEwcJHGQxEESB0kcJHGQxEESB2mvOLy3cpW94uAq4iBtF8dTX1kGH/x2cZyetg/fDslCNo3j6YbHlAOeGceN//DcPx9p32+kPra06Y7318rLw+YWPP+ycuD/v+9dtuwImX5g8yfH2bBvpL7XYTzO9Cb+WCUOFjT/ssKyxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQfgM1hIVrsvFYhgAAAABJRU5ErkJggg=='))
+          PY
+          chmod 755 iuStudio/layout/DEBIAN/postinst iuStudio/layout/DEBIAN/postrm
+      - name: Build iu Studio
+        run: |
+          cd iuStudio
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+      - name: Upload iu Studio DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: iuStudio-RootHide
+          path: iuStudio/packages/*.deb
+          if-no-files-found: error
