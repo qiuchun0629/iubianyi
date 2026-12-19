@@ -39,7 +39,7 @@ jobs:
           cat > 'iuStudio/control' <<'IUSTUDIO_FILE_1_EOF'
           Package: com.iu.studio
           Name: iu Studio
-          Version: 0.1.0
+          Version: 0.2.2
           Architecture: iphoneos-arm64e
           Description: Upload your own Theos projects and DEBs to GitHub.
           Maintainer: iu
@@ -94,9 +94,9 @@ jobs:
           	<key>CFBundlePackageType</key>
           	<string>APPL</string>
           	<key>CFBundleShortVersionString</key>
-          	<string>0.1.0</string>
+          	<string>0.2.2</string>
           	<key>CFBundleVersion</key>
-          	<string>1</string>
+          	<string>22</string>
           	<key>LSRequiresIPhoneOS</key>
           	<true/>
           	<key>MinimumOSVersion</key>
@@ -106,6 +106,64 @@ jobs:
           	<key>UISupportedInterfaceOrientations</key>
           	<array>
           		<string>UIInterfaceOrientationPortrait</string>
+          	</array>
+          	<key>LSApplicationQueriesSchemes</key>
+          	<array>
+          		<string>filza</string>
+          	</array>
+          	<key>LSSupportsOpeningDocumentsInPlace</key>
+          	<false/>
+          	<key>CFBundleDocumentTypes</key>
+          	<array>
+          		<dict>
+          			<key>CFBundleTypeName</key>
+          			<string>ZIP source archive</string>
+          			<key>CFBundleTypeRole</key>
+          			<string>Viewer</string>
+          			<key>LSHandlerRank</key>
+          			<string>Alternate</string>
+          			<key>LSItemContentTypes</key>
+          			<array>
+          				<string>public.zip-archive</string>
+          			</array>
+          		</dict>
+          		<dict>
+          			<key>CFBundleTypeName</key>
+          			<string>Debian package</string>
+          			<key>CFBundleTypeRole</key>
+          			<string>Viewer</string>
+          			<key>LSHandlerRank</key>
+          			<string>Alternate</string>
+          			<key>LSItemContentTypes</key>
+          			<array>
+          				<string>org.debian.deb-archive</string>
+          			</array>
+          		</dict>
+          	</array>
+          	<key>UTImportedTypeDeclarations</key>
+          	<array>
+          		<dict>
+          			<key>UTTypeIdentifier</key>
+          			<string>org.debian.deb-archive</string>
+          			<key>UTTypeDescription</key>
+          			<string>Debian package</string>
+          			<key>UTTypeConformsTo</key>
+          			<array>
+          				<string>public.data</string>
+          			</array>
+          			<key>UTTypeTagSpecification</key>
+          			<dict>
+          				<key>public.filename-extension</key>
+          				<array>
+          					<string>deb</string>
+          				</array>
+          				<key>public.mime-type</key>
+          				<array>
+          					<string>application/vnd.debian.binary-package</string>
+          					<string>application/x-debian-package</string>
+          				</array>
+          			</dict>
+          		</dict>
           	</array>
           </dict>
           </plist>
@@ -124,6 +182,8 @@ jobs:
           #import <UIKit/UIKit.h>
           #import <Security/Security.h>
           #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+          #import <objc/message.h>
+          #include <dlfcn.h>
           #include <string.h>
 
           static NSString *trim(NSString *s) {
@@ -173,11 +233,30 @@ jobs:
               if (ref) c.queryItems = @[[NSURLQueryItem queryItemWithName:@"ref" value:ref]];
               return c.URL;
           }
+          static const NSUInteger maxFileSize = 20 * 1024 * 1024;
+          static BOOL launchFilzaByIdentifier(void) {
+              @try {
+                  Class cls = NSClassFromString(@"LSApplicationWorkspace");
+                  if (!cls) {
+                      dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_LAZY);
+                      cls = NSClassFromString(@"LSApplicationWorkspace");
+                  }
+                  SEL getWorkspace = NSSelectorFromString(@"defaultWorkspace");
+                  SEL launch = NSSelectorFromString(@"openApplicationWithBundleID:");
+                  if (!cls || ![cls respondsToSelector:getWorkspace]) return NO;
+                  id workspace = ((id (*)(id, SEL))objc_msgSend)((id)cls, getWorkspace);
+                  if (![workspace respondsToSelector:launch]) return NO;
+                  return ((BOOL (*)(id, SEL, NSString *))objc_msgSend)(workspace, launch, @"com.tigisoftware.Filza");
+              } @catch (NSException *exception) {
+                  return NO;
+              }
+          }
           typedef void (^Reply)(NSInteger,NSDictionary *,NSError *);
           @interface Studio : UIViewController <UIDocumentPickerDelegate,NSURLSessionTaskDelegate>
           @property(nonatomic,strong) UITextField *build;
           @property(nonatomic,strong) UITextField *publish;
           @property(nonatomic,strong) UITextField *token;
+          @property(nonatomic,strong) UITextField *filePath;
           @property(nonatomic,strong) UISwitch *remember;
           @property(nonatomic,strong) UILabel *status;
           @property(nonatomic,strong) UIStackView *stack;
@@ -185,8 +264,11 @@ jobs:
           @property(nonatomic,strong) NSURLSession *session;
           @property(nonatomic,assign) BOOL busy;
           @property(nonatomic,assign) BOOL zip;
-          @property(nonatomic,copy) NSString *pendingRepo;
-          @property(nonatomic,copy) NSString *pendingToken;
+          @property(nonatomic,strong) NSURL *pendingExternalURL;
+          - (void)receiveFileURL:(NSURL *)url;
+          - (void)consumeExternalFile;
+          - (void)prepareURL:(NSURL *)url expected:(NSInteger)expected;
+          - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip;
           @end
           @implementation Studio
           - (UILabel *)label:(NSString *)s size:(CGFloat)size color:(UIColor *)color {
@@ -230,7 +312,7 @@ jobs:
               ]];
               UIColor *muted = [UIColor colorWithWhite:.75 alpha:1];
               [self.stack addArrangedSubview:[self label:@"iu." size:52 color:mint()]];
-              [self.stack addArrangedSubview:[self label:@"RootHide · 插件编译与发布工作台" size:15 color:muted]];
+              [self.stack addArrangedSubview:[self label:@"RootHide · Filza Edition · V0.2.2" size:15 color:muted]];
               NSUserDefaults *d = NSUserDefaults.standardUserDefaults;
               self.build = [self field:[d stringForKey:@"buildRepo"] ?: @"qiuchun0629/iubianyi" secure:NO];
               self.publish = [self field:[d stringForKey:@"publishRepo"] ?: @"qiuchun0629/iuchun886" secure:NO];
@@ -244,25 +326,45 @@ jobs:
               [row addArrangedSubview:[self label:@"记住令牌（系统钥匙串）" size:14 color:muted]]; [row addArrangedSubview:self.remember]; [self.stack addArrangedSubview:row];
               [self addButton:@"保存配置并测试连接" action:@selector(test) primary:NO];
               [self addButton:@"清除令牌" action:@selector(clear) primary:NO];
-              [self addButton:@"选择源码 ZIP · 自动编译" action:@selector(pickZIP) primary:YES];
-              [self addButton:@"选择 DEB · 发布到软件源" action:@selector(pickDEB) primary:YES];
-              [self addButton:@"查看编译结果 / 下载 DEB" action:@selector(openBuild) primary:NO];
-              self.status = [self label:@"准备就绪。首次使用请填写令牌并测试连接。" size:15 color:mint()];
+
+              [self addButton:@"打开 Filza" action:@selector(openFilza) primary:YES];
+              self.filePath = [self field:@"" secure:NO];
+              self.filePath.placeholder = @"粘贴 Filza 复制的完整文件路径";
+              self.filePath.clearButtonMode = UITextFieldViewModeWhileEditing;
+              [self.stack addArrangedSubview:self.filePath];
+              [self addButton:@"导入路径 · 自动识别 ZIP / DEB" action:@selector(importPath) primary:YES];
+              self.status = [self label:@"准备就绪。也可在 Filza 中尝试使用「打开方式」导入。" size:15 color:mint()];
               [self.stack addArrangedSubview:self.status];
+
+              [self addButton:@"系统文件 · 选择源码 ZIP" action:@selector(pickZIP) primary:NO];
+              [self addButton:@"系统文件 · 选择 DEB" action:@selector(pickDEB) primary:NO];
+              [self addButton:@"查看编译结果 / 下载 DEB" action:@selector(openBuild) primary:NO];
               [self.stack addArrangedSubview:[self label:@"单文件上限 20 MiB。只上传自己的或已获授权的文件。公开仓库中不要包含任何秘密。" size:12 color:muted]];
               self.navigationItem.rightBarButtonItem = [[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStylePlain target:self action:@selector(done)];
+          }
+          - (void)viewDidAppear:(BOOL)animated {
+              [super viewDidAppear:animated];
+              [self consumeExternalFile];
           }
           - (void)done { [self.view endEditing:YES]; }
           - (void)working:(BOOL)b message:(NSString *)s {
               self.busy=b; self.status.text=s;
               for (UIButton *button in self.buttons) button.enabled=!b;
               self.build.enabled=!b; self.publish.enabled=!b; self.token.enabled=!b; self.remember.enabled=!b;
+              self.filePath.enabled=!b;
+          }
+          - (void)notice:(NSString *)message {
+              self.status.text = message;
+              if (!self.viewIfLoaded.window || self.presentedViewController) return;
+              UIAlertController *a = [UIAlertController alertControllerWithTitle:@"iu Studio" message:message preferredStyle:UIAlertControllerStyleAlert];
+              [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+              [self presentViewController:a animated:YES completion:nil];
           }
           - (BOOL)validate {
               [self done];
               if (self.busy) return NO;
               if (!validRepo(trim(self.build.text)) || !validRepo(trim(self.publish.text)) || !trim(self.token.text).length) {
-                  [self working:NO message:@"请填写两个 用户名/仓库名 和访问令牌。"]; return NO;
+                  [self notice:@"请填写两个 用户名/仓库名 和访问令牌。"]; return NO;
               }
               return YES;
           }
@@ -280,7 +382,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.1" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.2" forHTTPHeaderField:@"User-Agent"];
               if (body) {
                   NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
                   if (e) { reply(0,@{},e); return; }
@@ -312,47 +414,146 @@ jobs:
               OSStatus s=saveToken(@""); self.token.text=@""; self.remember.on=NO;
               [self working:NO message:s==errSecSuccess?@"本地令牌已清除。":@"钥匙串清除失败，请在 GitHub 撤销令牌。"];
           }
+
+          #pragma mark - Filza and document import
+
+          - (void)openFilza {
+              [self done];
+              if (self.busy) return;
+              self.status.text = @"正在尝试打开 Filza…";
+              if (launchFilzaByIdentifier()) {
+                  self.status.text = @"请在 Filza 复制文件路径，返回后粘贴并导入。";
+                  return;
+              }
+              [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"filza://"] options:@{} completionHandler:^(BOOL success) {
+                  if (success) {
+                      self.status.text = @"请在 Filza 复制文件路径，返回后粘贴并导入。";
+                  } else {
+                      [self notice:@"无法自动打开 Filza。请从桌面手动打开 Filza，复制文件路径后返回本应用。"];
+                  }
+              }];
+          }
+          - (void)importPath {
+              if (![self validate]) return;
+              NSString *p = trim(self.filePath.text);
+              NSURL *u = nil;
+              if ([p hasPrefix:@"/"]) {
+                  u = [NSURL fileURLWithPath:p];
+              } else if ([p.lowercaseString hasPrefix:@"file://"]) {
+                  u = [NSURL URLWithString:p];
+              }
+              if (!u.isFileURL || ![u.path hasPrefix:@"/"] ||
+                  (u.host.length && ![u.host.lowercaseString isEqualToString:@"localhost"])) {
+                  [self notice:@"请粘贴完整本地文件路径，例如 /var/mobile/Documents/project.zip。"];
+                  return;
+              }
+              [self prepareURL:u expected:-1];
+          }
+          - (void)receiveFileURL:(NSURL *)url {
+              if (!url.isFileURL) return;
+              self.pendingExternalURL = url;
+              [self consumeExternalFile];
+          }
+          - (void)consumeExternalFile {
+              if (!self.pendingExternalURL || !self.viewIfLoaded.window ||
+                  UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+              NSURL *u = self.pendingExternalURL;
+              self.pendingExternalURL = nil;
+              if (self.busy || self.presentedViewController) {
+                  self.status.text = @"当前有任务或弹窗，请完成后从 Filza 重新导入。";
+                  return;
+              }
+              self.filePath.text = u.path;
+              [self prepareURL:u expected:-1];
+          }
           - (void)pickZIP { [self pick:YES]; }
           - (void)pickDEB { [self pick:NO]; }
           - (void)pick:(BOOL)zip {
               if (![self validate]) return;
-              self.zip=zip; self.pendingRepo=trim(zip?self.build.text:self.publish.text); self.pendingToken=trim(self.token.text);
+              self.zip=zip;
+              self.status.text = @"正在打开系统文件选择器；如无反应，请使用 Filza 路径导入。";
               UIDocumentPickerViewController *p=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData] asCopy:YES];
               p.delegate=self; p.allowsMultipleSelection=NO; [self presentViewController:p animated:YES completion:nil];
           }
-          - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller { self.pendingToken=nil; self.pendingRepo=nil; }
+          - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
+              self.status.text = @"已取消选择。";
+          }
           - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-              NSURL *u=urls.firstObject; BOOL zip=self.zip;
-              NSString *repo=self.pendingRepo,*token=self.pendingToken;
-              self.pendingRepo=nil; self.pendingToken=nil;
-              NSString *name=u.lastPathComponent;
-              if (!u || ![u.pathExtension.lowercaseString isEqualToString:zip?@"zip":@"deb"] || [name containsString:@"\n"] || [name containsString:@"\r"]) {
-                  [self working:NO message:@"请选择正确的 ZIP 或 DEB 文件。"]; return;
-              }
-              NSString *path=zip?@"incoming/project.zip":[@"debs/" stringByAppendingString:name];
-              UIAlertController *a=[UIAlertController alertControllerWithTitle:@"确认上传" message:[NSString stringWithFormat:@"%@\n→ %@ / main / %@\n同名文件会被替换，请确认可公开发布。",name,repo,path] preferredStyle:UIAlertControllerStyleAlert];
-              [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
-              [a addAction:[UIAlertAction actionWithTitle:@"上传" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
-                  [self working:YES message:@"正在读取文件…"];
-                  dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0),^{
-                      BOOL scoped=[u startAccessingSecurityScopedResource];
-                      NSNumber *size=nil; BOOL ok=[u getResourceValue:&size forKey:NSURLFileSizeKey error:NULL];
-                      NSData *data=ok&&size.unsignedLongLongValue>0&&size.unsignedLongLongValue<=20*1024*1024?[NSData dataWithContentsOfURL:u]:nil;
-                      if(scoped)[u stopAccessingSecurityScopedResource];
-                      dispatch_async(dispatch_get_main_queue(),^{
-                          if(!data.length||data.length>20*1024*1024){[self working:NO message:@"无法读取文件，或超过 20 MiB。"];return;}
-                          const unsigned char *b=data.bytes;
-                          BOOL magic=zip?(data.length>=4&&b[0]=='P'&&b[1]=='K'):(data.length>=8&&memcmp(b,"!<arch>\n",8)==0);
-                          if(!magic){[self working:NO message:@"文件内容与格式不符。"];return;}
-                          [self upload:data repo:repo path:path token:token zip:zip];
-                      });
-                  });
-              }]];
+              NSURL *u=urls.firstObject;
+              NSInteger expected=self.zip?1:0;
+              void (^next)(void) = ^{ [self prepareURL:u expected:expected]; };
               if (self.presentedViewController == controller) {
-                  [controller dismissViewControllerAnimated:YES completion:^{ [self presentViewController:a animated:YES completion:nil]; }];
+                  [controller dismissViewControllerAnimated:YES completion:next];
               } else {
-                  dispatch_async(dispatch_get_main_queue(), ^{ [self presentViewController:a animated:YES completion:nil]; });
+                  dispatch_async(dispatch_get_main_queue(), next);
               }
+          }
+          - (void)prepareURL:(NSURL *)u expected:(NSInteger)expected {
+              if (![self validate]) return;
+              if (self.presentedViewController) {
+                  self.status.text = @"请关闭当前弹窗后重新导入。";
+                  return;
+              }
+              NSString *name = u.lastPathComponent;
+              NSString *ext = u.pathExtension.lowercaseString;
+              BOOL zip = [ext isEqualToString:@"zip"];
+              BOOL deb = [ext isEqualToString:@"deb"];
+              if (!u.isFileURL || !name.length || (!zip && !deb) ||
+                  (expected == 1 && !zip) || (expected == 0 && !deb) ||
+                  [name containsString:@"\n"] || [name containsString:@"\r"]) {
+                  [self notice:@"请选择正确的 ZIP 源码或 DEB 安装包。"]; return;
+              }
+              NSString *repo = trim(zip?self.build.text:self.publish.text);
+              NSString *token = trim(self.token.text);
+              NSString *path = zip?@"incoming/project.zip":[@"debs/" stringByAppendingString:name];
+
+              [self working:YES message:@"正在读取并检查文件…"];
+              dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+                  BOOL scoped = [u startAccessingSecurityScopedResource];
+                  NSNumber *regular = nil, *size = nil;
+                  NSError *error = nil;
+                  NSData *data = nil;
+                  NSString *failure = nil;
+                  if (![u getResourceValue:&regular forKey:NSURLIsRegularFileKey error:&error] || !regular.boolValue) {
+                      failure = @"找不到文件或该路径不是普通文件。请检查 Filza 复制的完整路径和文件访问权限。";
+                  } else if (![u getResourceValue:&size forKey:NSURLFileSizeKey error:&error]) {
+                      failure = @"无法获取文件大小，请检查访问权限。";
+                  } else if (size.unsignedLongLongValue == 0 || size.unsignedLongLongValue > maxFileSize) {
+                      failure = @"文件为空或超过 20 MiB。";
+                  } else {
+                      data = [NSData dataWithContentsOfURL:u options:0 error:&error];
+                      if (!data.length || data.length > maxFileSize) {
+                          failure = [NSString stringWithFormat:@"无法读取文件或超过 20 MiB。%@", error.localizedDescription ?: @""];
+                      } else {
+                          const unsigned char *b = data.bytes;
+                          BOOL magic = zip?(data.length>=4 && b[0]=='P' && b[1]=='K' &&
+                              ((b[2]==3 && b[3]==4) || (b[2]==5 && b[3]==6) || (b[2]==7 && b[3]==8))):
+                              (data.length>=8 && memcmp(b,"!<arch>\n",8)==0);
+                          if (!magic) failure = @"文件内容与扩展名不符。";
+                      }
+                  }
+                  if (scoped) [u stopAccessingSecurityScopedResource];
+                  dispatch_async(dispatch_get_main_queue(), ^{
+                      if (failure) {
+                          [self working:NO message:failure];
+                          [self notice:failure];
+                          return;
+                      }
+                      NSString *sizeText = [NSByteCountFormatter stringFromByteCount:(long long)data.length countStyle:NSByteCountFormatterCountStyleFile];
+                      [self working:NO message:[NSString stringWithFormat:@"已读取：%@（%@）",name,sizeText]];
+                      NSString *message = [NSString stringWithFormat:@"%@\n大小：%@\n→ %@ / main / %@\n同名文件会被替换，请确认文件可公开发布。",name,sizeText,repo,path];
+                      UIAlertController *a = [UIAlertController alertControllerWithTitle:zip?@"确认上传源码":@"确认发布 DEB" message:message preferredStyle:UIAlertControllerStyleAlert];
+                      [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+                      [a addAction:[UIAlertAction actionWithTitle:zip?@"上传并编译":@"确认发布" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                          [self upload:data repo:repo path:path token:token zip:zip];
+                      }]];
+                      if (self.viewIfLoaded.window && !self.presentedViewController) {
+                          [self presentViewController:a animated:YES completion:nil];
+                      } else {
+                          self.status.text = @"文件已读取，请关闭其他弹窗后重新导入并确认上传。";
+                      }
+                  });
+              });
           }
           - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip {
               NSString *suffix=[@"contents/" stringByAppendingString:path];
@@ -377,14 +578,25 @@ jobs:
               [UIApplication.sharedApplication openURL:[NSURL URLWithString:[NSString stringWithFormat:@"https://github.com/%@/actions/workflows/iu-project.yml",r]] options:@{} completionHandler:nil];
           }
           @end
+
           @interface AppDelegate : UIResponder <UIApplicationDelegate>
           @property(nonatomic,strong) UIWindow *window;
+          @property(nonatomic,strong) Studio *studio;
           @end
           @implementation AppDelegate
           - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
               self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
-              UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:[Studio new]];
+              self.studio=[Studio new];
+              UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:self.studio];
               nav.navigationBar.tintColor=mint(); self.window.rootViewController=nav; [self.window makeKeyAndVisible]; return YES;
+          }
+          - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey,id> *)options {
+              if (!url.isFileURL) return NO;
+              [self.studio receiveFileURL:url];
+              return YES;
+          }
+          - (void)applicationDidBecomeActive:(UIApplication *)application {
+              [self.studio consumeExternalFile];
           }
           @end
           int main(int argc,char *argv[]){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(AppDelegate.class));}}
