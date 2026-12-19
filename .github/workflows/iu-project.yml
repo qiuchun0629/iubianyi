@@ -1,0 +1,83 @@
+name: Build uploaded RootHide project
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - 'incoming/project.zip'
+permissions:
+  contents: read
+concurrency:
+  group: iu-project
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Extract trusted source ZIP
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, shutil, stat, zipfile
+          temp = pathlib.Path(os.environ["RUNNER_TEMP"])
+          unpack = temp / "iu-unpacked"
+          build = temp / "iu-build"
+          unpack.mkdir()
+          if not pathlib.Path("incoming/project.zip").is_file():
+              raise SystemExit("Upload incoming/project.zip first.")
+          with zipfile.ZipFile("incoming/project.zip") as z:
+              entries = z.infolist()
+              if len(entries) > 5000 or sum(e.file_size for e in entries) > 250*1024*1024:
+                  raise SystemExit("ZIP is too large after extraction.")
+              seen = set()
+              for e in entries:
+                  p = pathlib.PurePosixPath(e.filename)
+                  mode = e.external_attr >> 16
+                  if p.is_absolute() or ".." in p.parts or "\\" in e.filename or any(ord(c)<32 for c in e.filename):
+                      raise SystemExit("Unsafe ZIP path.")
+                  if stat.S_ISLNK(mode) or stat.S_IFMT(mode) not in (0,stat.S_IFREG,stat.S_IFDIR):
+                      raise SystemExit("Unsupported ZIP entry.")
+                  if not p.parts or p.parts[0] == "__MACOSX" or p.name == ".DS_Store":
+                      continue
+                  if p in seen:
+                      raise SystemExit("Duplicate ZIP entry.")
+                  seen.add(p)
+                  target = unpack.joinpath(*p.parts)
+                  if e.is_dir():
+                      target.mkdir(parents=True, exist_ok=True)
+                  else:
+                      target.parent.mkdir(parents=True, exist_ok=True)
+                      with z.open(e) as src, target.open("wb") as dst:
+                          shutil.copyfileobj(src,dst)
+                      if mode & 0o111:
+                          target.chmod(0o755)
+          candidates = [unpack] if (unpack/"Makefile").is_file() else [
+              p for p in unpack.iterdir() if p.is_dir() and (p/"Makefile").is_file()]
+          if len(candidates) != 1:
+              raise SystemExit("ZIP must contain one Theos project with Makefile at the root or one folder below.")
+          shutil.move(str(candidates[0]),str(build))
+          for old in (build/".theos",build/"packages"):
+              if old.is_dir(): shutil.rmtree(old)
+              elif old.exists(): old.unlink()
+          PY
+      - name: Setup Theos
+        uses: beerpiss/theos-action@v1
+        with:
+          theos-src: https://github.com/roothide/theos
+          theos-sdks: https://github.com/theos/sdks
+      - name: Compile uploaded project
+        run: |
+          cd "$RUNNER_TEMP/iu-build"
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+          mkdir -p "$RUNNER_TEMP/iu-output"
+          find packages -maxdepth 1 -type f -name '*.deb' -exec cp {} "$RUNNER_TEMP/iu-output/" \;
+          test -n "$(find "$RUNNER_TEMP/iu-output" -name '*.deb' -print -quit)"
+      - name: Upload compiled DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: iu-project-RootHide
+          path: ${{ runner.temp }}/iu-output/*.deb
+          if-no-files-found: error
