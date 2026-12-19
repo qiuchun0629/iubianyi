@@ -1,3 +1,4 @@
+# iu-studio-build-request-v1
 name: Build uploaded RootHide project
 on:
   workflow_dispatch:
@@ -5,6 +6,7 @@ on:
     branches: [main]
     paths:
       - 'incoming/project.zip'
+      - 'incoming/build-request.json'
 permissions:
   contents: read
 concurrency:
