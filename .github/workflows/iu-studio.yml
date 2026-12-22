@@ -40,7 +40,7 @@ jobs:
           cat > 'iuStudio/control' <<'IUSTUDIO_V026_1_EOF'
           Package: com.iu.studio
           Name: iu Studio
-          Version: 0.2.9
+          Version: 0.3.0
           Architecture: iphoneos-arm64e
           Description: Upload your own Theos projects and DEBs to GitHub.
           Maintainer: iu
@@ -95,7 +95,7 @@ jobs:
           	<key>CFBundlePackageType</key>
           	<string>APPL</string>
           	<key>CFBundleShortVersionString</key>
-          	<string>0.2.9</string>
+          	<string>0.3.0</string>
           	<key>CFBundleVersion</key>
           	<string>26</string>
           	<key>LSRequiresIPhoneOS</key>
@@ -321,6 +321,9 @@ jobs:
           @property(nonatomic,strong) UITextField *debPath;
           @property(nonatomic,strong) UIView *buildCard;
           @property(nonatomic,strong) UILabel *publishTarget;
+          @property(nonatomic,strong) UILabel *publishStatus;
+          @property(nonatomic,assign) BOOL publishPolling;
+          - (void)refreshPublish;
           @property(nonatomic,strong) UIColor *themeAccent;
           @property(nonatomic,strong) UIColor *themeBase;
           @property(nonatomic,assign) CGFloat glassAmount;
@@ -399,7 +402,7 @@ jobs:
               container.backgroundColor=UIColor.clearColor;
               container.layer.cornerRadius=radius;
               container.layer.cornerCurve=kCACornerCurveContinuous;
-              container.layer.borderWidth=1;
+              container.layer.borderWidth=0;
               container.clipsToBounds=YES;
               UIVisualEffectView *effect=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
               effect.translatesAutoresizingMaskIntoConstraints=NO;
@@ -450,7 +453,8 @@ jobs:
                   cfg.baseForegroundColor=primary?iuColor(0x08131A):primaryText();
                   cfg.baseBackgroundColor=primary?accent:inputFill;
                   cfg.background.backgroundColor=primary?accent:inputFill;
-                  cfg.background.strokeColor=primary?UIColor.clearColor:edge;
+                  cfg.background.strokeColor=UIColor.clearColor;
+                  cfg.background.strokeWidth=0;
                   button.configuration=cfg;
               }
               self.activity.color=accent; self.remember.onTintColor=accent;
@@ -473,7 +477,7 @@ jobs:
               if (reduce) [tabs configureWithOpaqueBackground]; else [tabs configureWithTransparentBackground];
               tabs.backgroundEffect=reduce?nil:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
               tabs.backgroundColor=reduce?base:[base colorWithAlphaComponent:.38];
-              tabs.shadowColor=edge;
+              tabs.shadowColor=UIColor.clearColor;
               for (UITabBarItemAppearance *item in @[tabs.stackedLayoutAppearance,tabs.inlineLayoutAppearance,tabs.compactInlineLayoutAppearance]) {
                   item.normal.iconColor=mutedText();
                   item.normal.titleTextAttributes=@{NSForegroundColorAttributeName:mutedText()};
@@ -555,7 +559,7 @@ jobs:
               UITextField *f=[UITextField new];
               f.text=s; f.textColor=primaryText(); f.tintColor=mint();
               f.backgroundColor=fieldColor(); f.borderStyle=UITextBorderStyleNone;
-              f.layer.cornerRadius=12; f.layer.borderWidth=1; f.layer.borderColor=strokeColor().CGColor;
+              f.layer.cornerRadius=12; f.layer.borderWidth=0; f.layer.borderColor=strokeColor().CGColor;
               f.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
               f.adjustsFontSizeToFitWidth=YES; f.minimumFontSize=12;
               f.leftView=[[UIView alloc] initWithFrame:CGRectMake(0,0,12,1)];
@@ -793,6 +797,10 @@ jobs:
               // 02 — Publish: only DEB files, never ZIP source archives.
               UIStackView *publishPage=[self newPage];
               [self headerIn:publishPage title:@"越狱源发布" subtitle:@"将已构建的 DEB 上传到自己的软件源。"];
+              [self cardIn:publishPage title:@"当前发布任务" symbol:@"waveform.path" subtitle:nil];
+              self.publishStatus=[self label:@"等待发布 DEB…" size:16 color:primaryText()];
+              [self.stack addArrangedSubview:self.publishStatus];
+              [self addButton:@"刷新发布状态" symbol:@"arrow.clockwise" action:@selector(refreshPublish) primary:NO];
               [self cardIn:publishPage title:@"发布仓库" symbol:@"externaldrive.connected.to.line.below" subtitle:nil];
               self.publishTarget=[self label:@"目标：软件源仓库 / main / debs/" size:14 color:primaryText()];
               [self.stack addArrangedSubview:self.publishTarget];
@@ -854,13 +862,13 @@ jobs:
               [self addButton:@"保存配置并测试连接" symbol:@"checkmark.circle" action:@selector(test) primary:YES];
               [self addButton:@"清除本地令牌" symbol:@"trash" action:@selector(clear) primary:NO];
               [settings addArrangedSubview:[self label:@"权限：Actions 只读 · Contents 读写 · Metadata 只读" size:12 color:mutedText()]];
-              UILabel *version=[self label:@"iu Studio  ·  V0.2.9\nRootHide / Glass Edition" size:12 color:mutedText()];
+              UILabel *version=[self label:@"iu Studio  ·  V0.3.0\nRootHide / Glass Edition" size:12 color:mutedText()];
               version.textAlignment=NSTextAlignmentCenter; [settings addArrangedSubview:version];
 
               // Retain the existing ten-second build polling.
               __weak Studio *weakSelf=self;
               self.monitorTimer=[NSTimer scheduledTimerWithTimeInterval:10 repeats:YES block:^(NSTimer *timer){
-                  [weakSelf refreshBuild];
+                  [weakSelf refreshBuild]; [weakSelf refreshPublish];
               }];
               self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
               self.navigationItem.rightBarButtonItem.accessibilityLabel=@"设置";
@@ -871,7 +879,7 @@ jobs:
           - (void)viewDidAppear:(BOOL)animated {
               [super viewDidAppear:animated];
               [self consumeExternalFile];
-              [self refreshBuild];
+              [self refreshBuild]; [self refreshPublish];
           }
           - (void)openSettings { [self showPage:2]; }
           - (void)done { [self.view endEditing:YES]; }
@@ -921,7 +929,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.9" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.3.0" forHTTPHeaderField:@"User-Agent"];
               if (body) {
                   NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
                   if (e) { reply(0,@{},e); return; }
@@ -1098,7 +1106,15 @@ jobs:
                   [self working:YES message:@"正在上传，请保持应用打开…"];
                   [self request:@"PUT" url:api(repo,suffix,nil) token:token body:body reply:^(NSInteger result,NSDictionary *j2,NSError *e2){
                       if(!e2&&(result==200||result==201)) {
+                          NSDictionary *commit=[j2[@"commit"] isKindOfClass:NSDictionary.class]?j2[@"commit"]:@{};
+                          NSString *commitSHA=[commit[@"sha"] isKindOfClass:NSString.class]?commit[@"sha"]:nil;
+                          NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+                          [d setObject:repo forKey:@"iuPublishRepo"];
+                          [d setObject:commitSHA ?: @"" forKey:@"iuPublishSHA"];
+                          [d setObject:NSDate.date forKey:@"iuPublishSince"];
+                          self.publishStatus.text=@"DEB 已提交 · 等待发布任务创建";
                           [self working:NO message:@"DEB 已提交，请等待软件源部署后刷新 Sileo。"];
+                          [self refreshPublish];
                       } else [self working:NO message:[self error:result network:e2]];
                   }];
               }];
@@ -1264,6 +1280,59 @@ jobs:
               long long s=(long long)MAX(0,t);
               return s>=3600?[NSString stringWithFormat:@"%lld 小时 %02lld 分 %02lld 秒",s/3600,(s/60)%60,s%60]:
                   [NSString stringWithFormat:@"%lld 分 %02lld 秒",s/60,s%60];
+          }
+          - (void)refreshPublish {
+              if (!self.isViewLoaded || UIApplication.sharedApplication.applicationState!=UIApplicationStateActive || self.publishPolling) return;
+              NSString *repo=trim(self.publish.text), *token=trim(self.token.text);
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              NSString *sha=[d stringForKey:@"iuPublishSHA"];
+              NSDate *submitted=[d objectForKey:@"iuPublishSince"];
+              if (!validRepo(repo) || !token.length) { self.publishStatus.text=@"请先配置发布仓库与令牌"; return; }
+              if (![[d stringForKey:@"iuPublishRepo"] isEqualToString:repo]) { self.publishStatus.text=@"等待发布 DEB…"; return; }
+              if (!sha.length) { self.publishStatus.text=@"提交成功，但未取得提交 SHA，无法确认发布任务"; return; }
+              NSURLComponents *c=[NSURLComponents componentsWithURL:api(repo,@"actions/runs",nil) resolvingAgainstBaseURL:NO];
+              c.queryItems=@[[NSURLQueryItem queryItemWithName:@"head_sha" value:sha],
+                  [NSURLQueryItem queryItemWithName:@"branch" value:@"main"],
+                  [NSURLQueryItem queryItemWithName:@"per_page" value:@"100"]];
+              self.publishPolling=YES;
+              [self request:@"GET" url:c.URL token:token body:nil reply:^(NSInteger code,NSDictionary *json,NSError *error){
+                  self.publishPolling=NO;
+                  if (![repo isEqualToString:trim(self.publish.text)] || ![token isEqualToString:trim(self.token.text)] || ![sha isEqualToString:[d stringForKey:@"iuPublishSHA"]]) return;
+                  if (error || code!=200) { self.publishStatus.text=[NSString stringWithFormat:@"发布状态读取失败：%@",[self error:code network:error]]; return; }
+                  NSArray *runs=[json[@"workflow_runs"] isKindOfClass:NSArray.class]?json[@"workflow_runs"]:@[];
+                  NSMutableArray *matched=[NSMutableArray new];
+                  for (NSDictionary *run in runs) if ([run isKindOfClass:NSDictionary.class] && [iuString(run[@"head_sha"]) isEqualToString:sha]) [matched addObject:run];
+                  if (!matched.count) {
+                      NSTimeInterval elapsed=submitted?[NSDate.date timeIntervalSinceDate:submitted]:0;
+                      self.publishStatus.text=[NSString stringWithFormat:@"%@\\n已等待 %@",elapsed>120?@"尚未检测到发布工作流，请检查触发条件":@"等待发布任务创建",iuDuration(elapsed)];
+                      return;
+                  }
+                  BOOL running=NO, queued=NO, failed=NO, unknown=NO;
+                  NSDate *first=nil,*start=nil,*last=nil;
+                  for (NSDictionary *run in matched) {
+                      NSString *status=iuString(run[@"status"]), *result=iuString(run[@"conclusion"]);
+                      if ([status isEqualToString:@"in_progress"]) running=YES;
+                      else if ([@[@"queued",@"requested",@"pending",@"waiting"] containsObject:status]) queued=YES;
+                      else if (![status isEqualToString:@"completed"]) unknown=YES;
+                      else if (![result isEqualToString:@"success"]) failed=YES;
+                      NSDate *a=iuDate(run[@"created_at"]), *b=iuDate(run[@"run_started_at"]), *z=iuDate(run[@"updated_at"]);
+                      if (a && (!first || [a compare:first]==NSOrderedAscending)) first=a;
+                      if (b && (!start || [b compare:start]==NSOrderedAscending)) start=b;
+                      if (z && (!last || [z compare:last]==NSOrderedDescending)) last=z;
+                  }
+                  BOOL active=running||queued||unknown;
+                  NSString *state=running?@"🔵 发布中":queued?@"🟡 排队中":unknown?@"等待状态":failed?@"🔴 发布任务未全部成功":@"🟢 发布工作流成功";
+                  NSDate *end=active?NSDate.date:(last ?: NSDate.date);
+                  NSDate *begin=running?(start ?: first):(first ?: submitted);
+                  NSString *duration=begin?iuDuration([end timeIntervalSinceDate:begin]):@"—";
+                  NSDateFormatter *fmt=[NSDateFormatter new]; fmt.dateFormat=@"MM-dd HH:mm:ss";
+                  NSString *detail=[NSString stringWithFormat:@"\\n%@ · %lu 个关联任务\\n提交：%@",active?(running?@"已运行":@"已等待"):@"工作流总耗时",(unsigned long)matched.count,submitted?[fmt stringFromDate:submitted]:@"—"];
+                  if (!active) detail=[detail stringByAppendingFormat:@"\\n完成：%@",[fmt stringFromDate:end]];
+                  NSMutableAttributedString *display=[[NSMutableAttributedString alloc] initWithString:state attributes:@{NSForegroundColorAttributeName:running?iuColor(0x9CD8FF):queued?iuColor(0xFFD18A):failed?iuColor(0xFF9490):mint(),NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]}];
+                  [display appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\\n" stringByAppendingString:duration] attributes:@{NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:30 weight:UIFontWeightSemibold]}]];
+                  [display appendAttributedString:[[NSAttributedString alloc] initWithString:detail attributes:@{NSForegroundColorAttributeName:mutedText(),NSFontAttributeName:[UIFont systemFontOfSize:12]}]];
+                  self.publishStatus.attributedText=display;
+              }];
           }
           static NSString *iuRunState(NSDictionary *run) {
               NSString *status=iuString(run[@"status"]), *result=iuString(run[@"conclusion"]);
@@ -1526,7 +1595,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.9" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.3.0" forHTTPHeaderField:@"User-Agent"];
               [self working:YES message:@"正在获取临时下载地址…"];
               // The authenticated API session refuses redirects. Never send the PAT to artifact storage.
               [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
