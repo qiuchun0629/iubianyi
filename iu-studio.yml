@@ -1,0 +1,1814 @@
+name: Build iu Studio RootHide
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/iu-studio.yml'
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Setup Theos
+        uses: beerpiss/theos-action@v1
+        with:
+          theos-src: https://github.com/roothide/theos
+          theos-sdks: https://github.com/theos/sdks
+      - name: Create iu Studio project
+        run: |
+          mkdir -p iuStudio/Resources iuStudio/layout/DEBIAN
+          cat > 'iuStudio/Makefile' <<'IUSTUDIO_V026_0_EOF'
+          ARCHS = arm64 arm64e
+          TARGET = iphone:clang:latest:15.0
+          THEOS_PACKAGE_SCHEME = roothide
+          include $(THEOS)/makefiles/common.mk
+          APPLICATION_NAME = iuStudio
+          iuStudio_FILES = main.m
+          iuStudio_FRAMEWORKS = UIKit Foundation Security QuartzCore
+          iuStudio_LIBRARIES = z
+          iuStudio_CFLAGS = -fobjc-arc
+          iuStudio_CODESIGN_FLAGS = -Sentitlements.plist
+          iuStudio_INSTALL_PATH = /Applications
+          include $(THEOS_MAKE_PATH)/application.mk
+          IUSTUDIO_V026_0_EOF
+          cat > 'iuStudio/control' <<'IUSTUDIO_V026_1_EOF'
+          Package: com.iu.studio
+          Name: iu Studio
+          Version: 0.3.0
+          Architecture: iphoneos-arm64e
+          Description: Upload your own Theos projects and DEBs to GitHub.
+          Maintainer: iu
+          Author: iu
+          Section: Utilities
+          IUSTUDIO_V026_1_EOF
+          cat > 'iuStudio/entitlements.plist' <<'IUSTUDIO_V026_2_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+          	<key>application-identifier</key>
+          	<string>com.iu.studio</string>
+          	<key>com.apple.private.security.no-sandbox</key>
+          	<true/>
+          	<key>keychain-access-groups</key>
+          	<array>
+          		<string>com.iu.studio</string>
+          	</array>
+          	<key>platform-application</key>
+          	<true/>
+          </dict>
+          </plist>
+          IUSTUDIO_V026_2_EOF
+          cat > 'iuStudio/Resources/Info.plist' <<'IUSTUDIO_V026_3_EOF'
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+          	<key>CFBundleDevelopmentRegion</key>
+          	<string>zh_CN</string>
+          	<key>CFBundleDisplayName</key>
+          	<string>iu Studio</string>
+          	<key>CFBundleExecutable</key>
+          	<string>iuStudio</string>
+          	<key>CFBundleIcons</key>
+          	<dict>
+          		<key>CFBundlePrimaryIcon</key>
+          		<dict>
+          			<key>CFBundleIconFiles</key>
+          			<array>
+          				<string>AppIcon60</string>
+          			</array>
+          		</dict>
+          	</dict>
+          	<key>CFBundleIdentifier</key>
+          	<string>com.iu.studio</string>
+          	<key>CFBundleInfoDictionaryVersion</key>
+          	<string>6.0</string>
+          	<key>CFBundleName</key>
+          	<string>iuStudio</string>
+          	<key>CFBundlePackageType</key>
+          	<string>APPL</string>
+          	<key>CFBundleShortVersionString</key>
+          	<string>0.3.0</string>
+          	<key>CFBundleVersion</key>
+          	<string>26</string>
+          	<key>LSRequiresIPhoneOS</key>
+          	<true/>
+          	<key>MinimumOSVersion</key>
+          	<string>15.0</string>
+          	<key>UILaunchScreen</key>
+          	<dict/>
+          	<key>UISupportedInterfaceOrientations</key>
+          	<array>
+          		<string>UIInterfaceOrientationPortrait</string>
+          	</array>
+          	<key>LSApplicationQueriesSchemes</key>
+          	<array>
+          		<string>filza</string>
+          	</array>
+          	<key>LSSupportsOpeningDocumentsInPlace</key>
+          	<false/>
+          	<key>CFBundleDocumentTypes</key>
+          	<array>
+          		<dict>
+          			<key>CFBundleTypeName</key>
+          			<string>ZIP source archive</string>
+          			<key>CFBundleTypeRole</key>
+          			<string>Viewer</string>
+          			<key>LSHandlerRank</key>
+          			<string>Alternate</string>
+          			<key>LSItemContentTypes</key>
+          			<array>
+          				<string>public.zip-archive</string>
+          			</array>
+          		</dict>
+          		<dict>
+          			<key>CFBundleTypeName</key>
+          			<string>Debian package</string>
+          			<key>CFBundleTypeRole</key>
+          			<string>Viewer</string>
+          			<key>LSHandlerRank</key>
+          			<string>Alternate</string>
+          			<key>LSItemContentTypes</key>
+          			<array>
+          				<string>org.debian.deb-archive</string>
+          			</array>
+          		</dict>
+          	</array>
+          	<key>UTImportedTypeDeclarations</key>
+          	<array>
+          		<dict>
+          			<key>UTTypeIdentifier</key>
+          			<string>org.debian.deb-archive</string>
+          			<key>UTTypeDescription</key>
+          			<string>Debian package</string>
+          			<key>UTTypeConformsTo</key>
+          			<array>
+          				<string>public.data</string>
+          			</array>
+          			<key>UTTypeTagSpecification</key>
+          			<dict>
+          				<key>public.filename-extension</key>
+          				<array>
+          					<string>deb</string>
+          				</array>
+          				<key>public.mime-type</key>
+          				<array>
+          					<string>application/vnd.debian.binary-package</string>
+          					<string>application/x-debian-package</string>
+          				</array>
+          			</dict>
+          		</dict>
+          	</array>
+          	<key>UIFileSharingEnabled</key>
+          	<true/>
+          </dict>
+          </plist>
+          IUSTUDIO_V026_3_EOF
+          cat > 'iuStudio/layout/DEBIAN/postinst' <<'IUSTUDIO_V026_4_EOF'
+          #!/bin/sh
+          if command -v uicache >/dev/null 2>&1; then uicache -a >/dev/null 2>&1 || true; fi
+          exit 0
+          IUSTUDIO_V026_4_EOF
+          cat > 'iuStudio/layout/DEBIAN/postrm' <<'IUSTUDIO_V026_5_EOF'
+          #!/bin/sh
+          if command -v uicache >/dev/null 2>&1; then uicache -a >/dev/null 2>&1 || true; fi
+          exit 0
+          IUSTUDIO_V026_5_EOF
+          cat > 'iuStudio/main.m' <<'IUSTUDIO_V026_6_EOF'
+          #import <UIKit/UIKit.h>
+          #import <QuartzCore/QuartzCore.h>
+          #import <Security/Security.h>
+          #import <objc/message.h>
+          #include <dlfcn.h>
+          #include <string.h>
+          #include <math.h>
+          #include "zip_deb.h"
+
+          static NSString *trim(NSString *s) {
+              return [s stringByTrimmingCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet] ?: @"";
+          }
+          static BOOL validRepo(NSString *s) {
+              NSArray *parts = [s componentsSeparatedByString:@"/"];
+              if (parts.count != 2) return NO;
+              NSCharacterSet *bad = [[NSCharacterSet characterSetWithCharactersInString:@"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.-"] invertedSet];
+              for (NSString *p in parts)
+                  if (!p.length || [p isEqualToString:@"."] || [p isEqualToString:@".."] || [p rangeOfCharacterFromSet:bad].location != NSNotFound) return NO;
+              return YES;
+          }
+          static NSDictionary *keyQuery(void) {
+              return @{(__bridge id)kSecClass:(__bridge id)kSecClassGenericPassword,
+                       (__bridge id)kSecAttrService:@"com.iu.studio.github",
+                       (__bridge id)kSecAttrAccount:@"token"};
+          }
+          static NSString *readToken(void) {
+              NSMutableDictionary *q = [keyQuery() mutableCopy];
+              q[(__bridge id)kSecReturnData] = @YES;
+              CFTypeRef result = NULL;
+              if (SecItemCopyMatching((__bridge CFDictionaryRef)q,&result) != errSecSuccess) return @"";
+              NSData *data = CFBridgingRelease(result);
+              return [[NSString alloc] initWithData:data encoding:NSUTF8StringEncoding] ?: @"";
+          }
+          static OSStatus saveToken(NSString *s) {
+              NSDictionary *q = keyQuery();
+              if (!s.length) {
+                  OSStatus code = SecItemDelete((__bridge CFDictionaryRef)q);
+                  return code == errSecItemNotFound ? errSecSuccess : code;
+              }
+              NSData *data = [s dataUsingEncoding:NSUTF8StringEncoding];
+              OSStatus code = SecItemUpdate((__bridge CFDictionaryRef)q,(__bridge CFDictionaryRef)@{(__bridge id)kSecValueData:data});
+              if (code != errSecItemNotFound) return code;
+              NSMutableDictionary *item = [q mutableCopy];
+              item[(__bridge id)kSecValueData] = data;
+              item[(__bridge id)kSecAttrAccessible] = (__bridge id)kSecAttrAccessibleWhenUnlockedThisDeviceOnly;
+              return SecItemAdd((__bridge CFDictionaryRef)item,NULL);
+          }
+          static UIColor *mint(void) { return [UIColor colorWithRed:.65 green:.94 blue:.81 alpha:1]; }
+          static UIColor *ink(void) { return [UIColor colorWithRed:.055 green:.075 blue:.09 alpha:1]; }
+          static UIColor *fieldColor(void) { return [UIColor colorWithRed:.13 green:.17 blue:.19 alpha:1]; }
+          static UIColor *strokeColor(void) { return [UIColor colorWithRed:.19 green:.24 blue:.26 alpha:1]; }
+          static UIColor *primaryText(void) { return [UIColor colorWithRed:.92 green:.96 blue:.95 alpha:1]; }
+          static UIColor *mutedText(void) { return [UIColor colorWithRed:.60 green:.68 blue:.69 alpha:1]; }
+
+          // Appearance colors are stored as RGB integers, never as executable data.
+          static UIColor *iuColor(NSUInteger rgb) {
+              return [UIColor colorWithRed:((rgb>>16)&255)/255.0 green:((rgb>>8)&255)/255.0 blue:(rgb&255)/255.0 alpha:1];
+          }
+          static NSUInteger iuColorRGB(UIColor *color) {
+              CGFloat r=0,g=0,b=0,a=1;
+              if (![color getRed:&r green:&g blue:&b alpha:&a]) {
+                  CGFloat w=0; [color getWhite:&w alpha:&a]; r=g=b=w;
+              }
+              return ((NSUInteger)lround(MAX(0,MIN(1,r))*255)<<16) |
+                     ((NSUInteger)lround(MAX(0,MIN(1,g))*255)<<8) |
+                     (NSUInteger)lround(MAX(0,MIN(1,b))*255);
+          }
+          static UIColor *iuMix(UIColor *a, UIColor *b, CGFloat t) {
+              NSUInteger x=iuColorRGB(a), y=iuColorRGB(b);
+              CGFloat r=(((x>>16)&255)*(1-t)+((y>>16)&255)*t)/255.0;
+              CGFloat g=(((x>>8)&255)*(1-t)+((y>>8)&255)*t)/255.0;
+              CGFloat bl=((x&255)*(1-t)+(y&255)*t)/255.0;
+              return [UIColor colorWithRed:r green:g blue:bl alpha:1];
+          }
+          static double iuLinear(double v) {
+              return v<=.04045?v/12.92:pow((v+.055)/1.055,2.4);
+          }
+          static double iuLuminance(UIColor *color) {
+              NSUInteger c=iuColorRGB(color);
+              return .2126*iuLinear(((c>>16)&255)/255.0)+.7152*iuLinear(((c>>8)&255)/255.0)+.0722*iuLinear((c&255)/255.0);
+          }
+          static UIColor *iuReadableAccent(UIColor *color) {
+              // Keep text and symbols legible on the dark glass surface.
+              UIColor *result=color;
+              for (int i=0;i<20 && iuLuminance(result)<.45;i++) result=iuMix(result,UIColor.whiteColor,.12);
+              return result;
+          }
+          static NSString *iuHex(UIColor *color) {
+              return [NSString stringWithFormat:@"#%06lX",(unsigned long)iuColorRGB(color)];
+          }
+          static const NSUInteger iuPresetAccents[]={0xA6F0CF,0x9CD8FF,0xD1B9FF,0xFFD18A};
+          static const NSUInteger iuPresetBases[]={0x1D6259,0x244B80,0x503B78,0x76502D};
+
+          static NSURL *api(NSString *repo, NSString *path, NSString *ref) {
+              NSURLComponents *c = [NSURLComponents new];
+              c.scheme = @"https"; c.host = @"api.github.com";
+              c.path = [NSString stringWithFormat:@"/repos/%@/%@",repo,path];
+              if (ref) c.queryItems = @[[NSURLQueryItem queryItemWithName:@"ref" value:ref]];
+              return c.URL;
+          }
+          static const NSUInteger maxFileSize = 20 * 1024 * 1024;
+          static BOOL launchFilzaByIdentifier(void) {
+              @try {
+                  Class cls = NSClassFromString(@"LSApplicationWorkspace");
+                  if (!cls) {
+                      dlopen("/System/Library/Frameworks/MobileCoreServices.framework/MobileCoreServices", RTLD_LAZY);
+                      cls = NSClassFromString(@"LSApplicationWorkspace");
+                  }
+                  SEL getWorkspace = NSSelectorFromString(@"defaultWorkspace");
+                  SEL launch = NSSelectorFromString(@"openApplicationWithBundleID:");
+                  if (!cls || ![cls respondsToSelector:getWorkspace]) return NO;
+                  id workspace = ((id (*)(id, SEL))objc_msgSend)((id)cls, getWorkspace);
+                  if (![workspace respondsToSelector:launch]) return NO;
+                  return ((BOOL (*)(id, SEL, NSString *))objc_msgSend)(workspace, launch, @"com.tigisoftware.Filza");
+              } @catch (NSException *exception) {
+                  return NO;
+              }
+          }
+          static NSString *iuString(id value);
+          static NSDictionary *iuDict(id value) {
+              return [value isKindOfClass:NSDictionary.class]?value:@{};
+          }
+          static BOOL iuGitSHA(NSString *sha) {
+              if (sha.length!=40) return NO;
+              NSCharacterSet *bad=[[NSCharacterSet characterSetWithCharactersInString:@"0123456789abcdefABCDEF"] invertedSet];
+              return [sha rangeOfCharacterFromSet:bad].location==NSNotFound;
+          }
+          static NSString *const iuBuildMarkerPath=@"incoming/build-request.json";
+          static NSString *const iuBuildWorkflowVersion=@"# iu-studio-build-request-v1";
+          static const NSTimeInterval iuBuildMatchTimeout=120;
+          typedef void (^Reply)(NSInteger,NSDictionary *,NSError *);
+          @interface Studio : UIViewController <NSURLSessionTaskDelegate,UITabBarDelegate,UIColorPickerViewControllerDelegate>
+          @property(nonatomic,strong) UITextField *build;
+          @property(nonatomic,strong) UITextField *publish;
+          @property(nonatomic,strong) UITextField *token;
+          @property(nonatomic,strong) UITextField *sourcePath;
+          @property(nonatomic,strong) UITextField *debPath;
+          @property(nonatomic,strong) UIView *buildCard;
+          @property(nonatomic,strong) UILabel *publishTarget;
+          @property(nonatomic,strong) UILabel *publishStatus;
+          @property(nonatomic,assign) BOOL publishPolling;
+          - (void)refreshPublish;
+          @property(nonatomic,strong) UIColor *themeAccent;
+          @property(nonatomic,strong) UIColor *themeBase;
+          @property(nonatomic,assign) CGFloat glassAmount;
+          @property(nonatomic,strong) CAGradientLayer *themeBackdrop;
+          @property(nonatomic,strong) CAGradientLayer *themeGlow;
+          @property(nonatomic,strong) NSMutableArray<UILabel *> *accentLabels;
+          @property(nonatomic,strong) NSMutableArray<UIImageView *> *accentIcons;
+          @property(nonatomic,strong) NSMutableArray<UITextField *> *themeFields;
+          @property(nonatomic,strong) NSMutableArray<UIButton *> *primaryButtons;
+          @property(nonatomic,strong) NSMutableArray<UIVisualEffectView *> *glassViews;
+          @property(nonatomic,strong) NSMutableArray<UIView *> *glassCards;
+          @property(nonatomic,strong) UISegmentedControl *themePresets;
+          @property(nonatomic,strong) UISlider *glassSlider;
+          @property(nonatomic,strong) UILabel *themeSummary;
+          @property(nonatomic,strong) UILabel *glassValue;
+          @property(nonatomic,assign) NSInteger editingColor;
+          - (void)renderRun;
+          - (void)applyTheme;
+          - (void)focusBuildStatus;
+          - (void)importPathFrom:(UITextField *)field expected:(NSInteger)expected;
+          @property(nonatomic,strong) UISwitch *remember;
+          @property(nonatomic,strong) UILabel *status;
+          @property(nonatomic,strong) UIStackView *stack;
+          @property(nonatomic,strong) UIStackView *statusPanel;
+          @property(nonatomic,strong) UIActivityIndicatorView *activity;
+          @property(nonatomic,strong) NSMutableArray<UIScrollView *> *pages;
+          @property(nonatomic,strong) UITabBar *tabs;
+          - (void)showPage:(NSUInteger)index;
+          @property(nonatomic,strong) NSMutableArray<UIButton *> *buttons;
+          @property(nonatomic,strong) NSURLSession *session;
+          @property(nonatomic,assign) BOOL busy;
+          @property(nonatomic,strong) NSURL *pendingExternalURL;
+          @property(nonatomic,strong) UILabel *buildStatus;
+          @property(nonatomic,strong) NSTimer *monitorTimer;
+          @property(nonatomic,strong) NSDictionary *currentRun;
+          @property(nonatomic,copy) NSString *runRepo;
+          @property(nonatomic,assign) BOOL monitorInFlight;
+          @property(nonatomic,assign) NSUInteger monitorEpoch;
+          - (void)refreshBuild;
+          - (void)trackCommit:(NSString *)sha repo:(NSString *)repo uncertain:(BOOL)uncertain;
+          - (void)showPendingBuild:(NSString *)sha;
+          - (void)beginBuild:(NSData *)data repo:(NSString *)repo token:(NSString *)token;
+          - (void)checkBuildWorkflow:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base;
+          - (void)readBuildTree:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base;
+          - (void)createBuildTree:(NSString *)blob includeSource:(BOOL)includeSource repo:(NSString *)repo token:(NSString *)token base:(NSString *)base tree:(NSString *)tree;
+          - (void)createBuildCommit:(NSString *)tree base:(NSString *)base repo:(NSString *)repo token:(NSString *)token includeSource:(BOOL)includeSource;
+          - (void)pushBuildCommit:(NSString *)sha repo:(NSString *)repo token:(NSString *)token;
+          - (void)buildFailure:(NSString *)stage code:(NSInteger)code error:(NSError *)error;
+          - (void)fetchArtifact:(NSDictionary *)art repo:(NSString *)repo token:(NSString *)token runID:(NSNumber *)rid;
+          - (void)showDownloads;
+          - (void)receiveFileURL:(NSURL *)url;
+          - (void)consumeExternalFile;
+          - (void)prepareURL:(NSURL *)url expected:(NSInteger)expected;
+          - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip;
+          @end
+          @implementation Studio
+
+          #pragma mark - Glass appearance
+
+          - (void)loadTheme {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              id accent=[d objectForKey:@"iuThemeAccent"], base=[d objectForKey:@"iuThemeBase"];
+              id glass=[d objectForKey:@"iuThemeGlass"];
+              self.themeAccent=iuColor([accent isKindOfClass:NSNumber.class]?[accent unsignedIntegerValue]&0xFFFFFF:iuPresetAccents[0]);
+              self.themeBase=iuColor([base isKindOfClass:NSNumber.class]?[base unsignedIntegerValue]&0xFFFFFF:iuPresetBases[0]);
+              double amount=[glass isKindOfClass:NSNumber.class]?[glass doubleValue]:.68;
+              self.glassAmount=isfinite(amount)?MAX(0,MIN(1,amount)):.68;
+          }
+          - (void)saveTheme {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              [d setObject:@(iuColorRGB(self.themeAccent)) forKey:@"iuThemeAccent"];
+              [d setObject:@(iuColorRGB(self.themeBase)) forKey:@"iuThemeBase"];
+              [d setDouble:self.glassAmount forKey:@"iuThemeGlass"];
+          }
+          - (void)installGlassIn:(UIView *)container radius:(CGFloat)radius {
+              container.backgroundColor=UIColor.clearColor;
+              container.layer.cornerRadius=radius;
+              container.layer.cornerCurve=kCACornerCurveContinuous;
+              container.layer.borderWidth=0;
+              container.clipsToBounds=YES;
+              UIVisualEffectView *effect=[[UIVisualEffectView alloc] initWithEffect:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark]];
+              effect.translatesAutoresizingMaskIntoConstraints=NO;
+              effect.userInteractionEnabled=NO;
+              [container insertSubview:effect atIndex:0];
+              [NSLayoutConstraint activateConstraints:@[
+                  [effect.topAnchor constraintEqualToAnchor:container.topAnchor],
+                  [effect.bottomAnchor constraintEqualToAnchor:container.bottomAnchor],
+                  [effect.leadingAnchor constraintEqualToAnchor:container.leadingAnchor],
+                  [effect.trailingAnchor constraintEqualToAnchor:container.trailingAnchor]
+              ]];
+              [self.glassViews addObject:effect];
+              [self.glassCards addObject:container];
+          }
+          - (void)applyTheme {
+              UIColor *accent=iuReadableAccent(self.themeAccent);
+              UIColor *base=iuMix(iuColor(0x090E16),self.themeBase,.27);
+              UIColor *deep=iuMix(iuColor(0x070A10),self.themeBase,.10);
+              UIColor *glow=iuMix(base,self.themeBase,.38);
+              UIColor *edge=[UIColor.whiteColor colorWithAlphaComponent:.15];
+              BOOL reduce=UIAccessibilityIsReduceTransparencyEnabled();
+              UIColor *glassTint=reduce?iuMix(base,UIColor.blackColor,.20):
+                  [iuMix(base,UIColor.blackColor,.20) colorWithAlphaComponent:.76-.64*self.glassAmount];
+              UIColor *inputFill=reduce?iuMix(base,UIColor.whiteColor,.10):[UIColor.blackColor colorWithAlphaComponent:.23];
+
+              [CATransaction begin]; [CATransaction setDisableActions:YES];
+              self.view.backgroundColor=deep;
+              self.themeBackdrop.colors=@[(__bridge id)glow.CGColor,(__bridge id)base.CGColor,(__bridge id)deep.CGColor];
+              UIColor *accentGlow=[self.themeAccent colorWithAlphaComponent:.25];
+              self.themeGlow.colors=@[(__bridge id)accentGlow.CGColor,(__bridge id)[self.themeAccent colorWithAlphaComponent:0].CGColor];
+              for (UIView *card in self.glassCards) card.layer.borderColor=edge.CGColor;
+              [CATransaction commit];
+              for (UIVisualEffectView *effect in self.glassViews) {
+                  if (reduce && effect.effect) effect.effect=nil;
+                  else if (!reduce && !effect.effect) effect.effect=[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+                  effect.contentView.backgroundColor=glassTint;
+              }
+              self.view.tintColor=accent;
+              for (UILabel *label in self.accentLabels) label.textColor=accent;
+              for (UIImageView *icon in self.accentIcons) icon.tintColor=accent;
+              for (UITextField *field in self.themeFields) {
+                  field.tintColor=accent; field.backgroundColor=inputFill; field.layer.borderColor=edge.CGColor;
+                  if (field.placeholder.length) field.attributedPlaceholder=[[NSAttributedString alloc] initWithString:field.placeholder attributes:@{NSForegroundColorAttributeName:mutedText()}];
+              }
+              for (UIButton *button in self.buttons) {
+                  BOOL primary=[self.primaryButtons containsObject:button];
+                  UIButtonConfiguration *cfg=button.configuration;
+                  cfg.baseForegroundColor=primary?iuColor(0x08131A):primaryText();
+                  cfg.baseBackgroundColor=primary?accent:inputFill;
+                  cfg.background.backgroundColor=primary?accent:inputFill;
+                  cfg.background.strokeColor=UIColor.clearColor;
+                  cfg.background.strokeWidth=0;
+                  button.configuration=cfg;
+              }
+              self.activity.color=accent; self.remember.onTintColor=accent;
+              self.glassSlider.minimumTrackTintColor=accent;
+              self.glassSlider.maximumTrackTintColor=[UIColor.whiteColor colorWithAlphaComponent:.19];
+              self.glassSlider.value=self.glassAmount;
+              self.glassValue.text=[NSString stringWithFormat:@"玻璃透明度 · %.0f%%",self.glassAmount*100];
+              self.themeSummary.text=[NSString stringWithFormat:@"主色 %@  ·  背景 %@",iuHex(self.themeAccent),iuHex(self.themeBase)];
+              self.themePresets.selectedSegmentTintColor=accent;
+              [self.themePresets setTitleTextAttributes:@{NSForegroundColorAttributeName:primaryText()} forState:UIControlStateNormal];
+              [self.themePresets setTitleTextAttributes:@{NSForegroundColorAttributeName:iuColor(0x08131A)} forState:UIControlStateSelected];
+              self.themePresets.selectedSegmentIndex=UISegmentedControlNoSegment;
+              for (NSInteger i=0;i<4;i++) {
+                  if (iuColorRGB(self.themeAccent)==iuPresetAccents[i] && iuColorRGB(self.themeBase)==iuPresetBases[i]) {
+                      self.themePresets.selectedSegmentIndex=i; break;
+                  }
+              }
+
+              UITabBarAppearance *tabs=[UITabBarAppearance new];
+              if (reduce) [tabs configureWithOpaqueBackground]; else [tabs configureWithTransparentBackground];
+              tabs.backgroundEffect=reduce?nil:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemMaterialDark];
+              tabs.backgroundColor=reduce?base:[base colorWithAlphaComponent:.38];
+              tabs.shadowColor=UIColor.clearColor;
+              for (UITabBarItemAppearance *item in @[tabs.stackedLayoutAppearance,tabs.inlineLayoutAppearance,tabs.compactInlineLayoutAppearance]) {
+                  item.normal.iconColor=mutedText();
+                  item.normal.titleTextAttributes=@{NSForegroundColorAttributeName:mutedText()};
+                  item.selected.iconColor=accent;
+                  item.selected.titleTextAttributes=@{NSForegroundColorAttributeName:accent};
+              }
+              self.tabs.tintColor=accent;
+              self.tabs.standardAppearance=tabs; self.tabs.scrollEdgeAppearance=tabs;
+              UINavigationBarAppearance *nav=[UINavigationBarAppearance new];
+              if (reduce) [nav configureWithOpaqueBackground]; else [nav configureWithTransparentBackground];
+              nav.backgroundEffect=reduce?nil:[UIBlurEffect effectWithStyle:UIBlurEffectStyleSystemUltraThinMaterialDark];
+              nav.backgroundColor=reduce?base:[base colorWithAlphaComponent:.25];
+              nav.shadowColor=UIColor.clearColor;
+              nav.titleTextAttributes=@{NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]};
+              UINavigationBar *bar=self.navigationController.navigationBar;
+              bar.standardAppearance=nav; bar.scrollEdgeAppearance=nav; bar.compactAppearance=nav;
+              bar.tintColor=accent;
+          }
+          - (void)themeAccessibilityChanged:(NSNotification *)notification { [self applyTheme]; }
+          - (void)themePresetChanged:(UISegmentedControl *)sender {
+              NSInteger i=sender.selectedSegmentIndex;
+              if (i<0 || i>=4) return;
+              self.themeAccent=iuColor(iuPresetAccents[i]); self.themeBase=iuColor(iuPresetBases[i]);
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)glassChanged:(UISlider *)sender {
+              self.glassAmount=MAX(0,MIN(1,sender.value));
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)resetTheme {
+              self.themeAccent=iuColor(iuPresetAccents[0]); self.themeBase=iuColor(iuPresetBases[0]); self.glassAmount=.68;
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)pickThemeColor:(NSInteger)kind {
+              if (self.busy || self.presentedViewController) return;
+              [self done]; self.editingColor=kind;
+              UIColorPickerViewController *picker=[UIColorPickerViewController new];
+              picker.delegate=self; picker.supportsAlpha=NO;
+              picker.selectedColor=kind==0?self.themeAccent:self.themeBase;
+              picker.title=kind==0?@"自定义主色":@"自定义背景色";
+              [self presentViewController:picker animated:YES completion:nil];
+          }
+          - (void)pickAccentColor { [self pickThemeColor:0]; }
+          - (void)pickBaseColor { [self pickThemeColor:1]; }
+          - (void)updatePickedColor:(UIColor *)color {
+              UIColor *rgb=iuColor(iuColorRGB(color));
+              if (self.editingColor==0) self.themeAccent=rgb; else self.themeBase=rgb;
+              [self saveTheme]; [self applyTheme];
+          }
+          - (void)colorPickerViewController:(UIColorPickerViewController *)viewController didSelectColor:(UIColor *)color continuously:(BOOL)continuously {
+              [self updatePickedColor:color];
+          }
+          - (void)colorPickerViewControllerDidFinish:(UIColorPickerViewController *)viewController {
+              [self updatePickedColor:viewController.selectedColor];
+          }
+          - (void)viewDidLayoutSubviews {
+              [super viewDidLayoutSubviews];
+              [CATransaction begin]; [CATransaction setDisableActions:YES];
+              self.themeBackdrop.frame=self.view.bounds;
+              self.themeGlow.frame=self.themeBackdrop.bounds;
+              [CATransaction commit];
+          }
+
+          - (UILabel *)label:(NSString *)s size:(CGFloat)size color:(UIColor *)color {
+              UILabel *l=[UILabel new];
+              l.text=s; l.textColor=color; l.numberOfLines=0;
+              if ([color isEqual:mint()]) [self.accentLabels addObject:l];
+              UIFont *font=[UIFont systemFontOfSize:size weight:size>=26?UIFontWeightBold:UIFontWeightRegular];
+              l.font=[UIFontMetrics.defaultMetrics scaledFontForFont:font];
+              l.adjustsFontForContentSizeCategory=YES;
+              return l;
+          }
+          - (UILabel *)sectionLabel:(NSString *)s {
+              UILabel *l=[self label:s size:13 color:mutedText()];
+              l.font=[UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:13 weight:UIFontWeightMedium]];
+              return l;
+          }
+          - (UITextField *)field:(NSString *)s secure:(BOOL)secure {
+              UITextField *f=[UITextField new];
+              f.text=s; f.textColor=primaryText(); f.tintColor=mint();
+              f.backgroundColor=fieldColor(); f.borderStyle=UITextBorderStyleNone;
+              f.layer.cornerRadius=12; f.layer.borderWidth=0; f.layer.borderColor=strokeColor().CGColor;
+              f.font=[UIFont systemFontOfSize:15 weight:UIFontWeightMedium];
+              f.adjustsFontSizeToFitWidth=YES; f.minimumFontSize=12;
+              f.leftView=[[UIView alloc] initWithFrame:CGRectMake(0,0,12,1)];
+              f.leftViewMode=UITextFieldViewModeAlways;
+              f.autocorrectionType=UITextAutocorrectionTypeNo;
+              f.autocapitalizationType=UITextAutocapitalizationTypeNone;
+              f.spellCheckingType=UITextSpellCheckingTypeNo;
+              f.secureTextEntry=secure;
+              f.returnKeyType=UIReturnKeyDone;
+              [f addTarget:self action:@selector(done) forControlEvents:UIControlEventEditingDidEndOnExit];
+              [f.heightAnchor constraintGreaterThanOrEqualToConstant:48].active=YES;
+              [self.themeFields addObject:f];
+              return f;
+          }
+          - (void)addButton:(NSString *)s symbol:(NSString *)symbol action:(SEL)action primary:(BOOL)primary {
+              UIButton *b=[UIButton buttonWithType:UIButtonTypeSystem];
+              UIButtonConfiguration *cfg=primary?[UIButtonConfiguration filledButtonConfiguration]:[UIButtonConfiguration tintedButtonConfiguration];
+              cfg.title=s;
+              cfg.image=[UIImage systemImageNamed:symbol];
+              cfg.imagePadding=10;
+              cfg.baseForegroundColor=primary?ink():primaryText();
+              cfg.baseBackgroundColor=primary?mint():fieldColor();
+              cfg.background.backgroundColor=primary?mint():fieldColor();
+              cfg.background.strokeColor=primary?UIColor.clearColor:strokeColor();
+              cfg.background.strokeWidth=0;
+              cfg.cornerStyle=UIButtonConfigurationCornerStyleFixed;
+              cfg.background.cornerRadius=13;
+              cfg.contentInsets=NSDirectionalEdgeInsetsMake(10,12,10,12);
+              b.configuration=cfg;
+              b.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeading;
+              b.accessibilityLabel=s;
+              [b.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;
+              [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
+              [self.stack addArrangedSubview:b]; [self.buttons addObject:b];
+              if (primary) [self.primaryButtons addObject:b];
+          }
+          - (void)addPathRow:(UITextField *)field {
+              UIStackView *row=[UIStackView new];
+              row.axis=UILayoutConstraintAxisHorizontal;
+              row.alignment=UIStackViewAlignmentFill;
+              row.spacing=8;
+              UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
+              UIButtonConfiguration *cfg=[UIButtonConfiguration tintedButtonConfiguration];
+              cfg.image=[UIImage systemImageNamed:@"folder.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+              cfg.cornerStyle=UIButtonConfigurationCornerStyleFixed;
+              cfg.background.cornerRadius=12;
+              cfg.contentInsets=NSDirectionalEdgeInsetsMake(0,0,0,0);
+              button.configuration=cfg;
+              button.accessibilityLabel=@"打开 Filza";
+              button.accessibilityHint=@"打开文件管理器以复制文件路径";
+              [button addTarget:self action:@selector(openFilza) forControlEvents:UIControlEventTouchUpInside];
+              [row addArrangedSubview:button];
+              [row addArrangedSubview:field];
+              [NSLayoutConstraint activateConstraints:@[
+                  [button.widthAnchor constraintEqualToConstant:48],
+                  [button.heightAnchor constraintEqualToConstant:48]
+              ]];
+              [field setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+              [self.buttons addObject:button];
+              [self.stack addArrangedSubview:row];
+          }
+          - (void)pair:(NSString *)left symbol:(NSString *)leftIcon action:(SEL)leftAction right:(NSString *)right symbol:(NSString *)rightIcon action:(SEL)rightAction {
+              UIStackView *parent=self.stack;
+              UIStackView *row=[UIStackView new];
+              row.axis=UILayoutConstraintAxisHorizontal;
+              row.distribution=UIStackViewDistributionFillEqually;
+              row.spacing=8;
+              [parent addArrangedSubview:row];
+              self.stack=row;
+              [self addButton:left symbol:leftIcon action:leftAction primary:NO];
+              [self addButton:right symbol:rightIcon action:rightAction primary:NO];
+              self.stack=parent;
+          }
+          - (UIStackView *)newPage {
+              UIScrollView *scroll=[UIScrollView new];
+              scroll.translatesAutoresizingMaskIntoConstraints=NO;
+              scroll.contentInsetAdjustmentBehavior=UIScrollViewContentInsetAdjustmentNever;
+              scroll.keyboardDismissMode=UIScrollViewKeyboardDismissModeInteractive;
+              scroll.alwaysBounceVertical=YES;
+              scroll.indicatorStyle=UIScrollViewIndicatorStyleWhite;
+              [self.view addSubview:scroll];
+              [self.pages addObject:scroll];
+              UIStackView *root=[UIStackView new];
+              root.axis=UILayoutConstraintAxisVertical; root.spacing=12;
+              root.translatesAutoresizingMaskIntoConstraints=NO;
+              [scroll addSubview:root];
+              [NSLayoutConstraint activateConstraints:@[
+                  [scroll.topAnchor constraintEqualToAnchor:self.view.safeAreaLayoutGuide.topAnchor],
+                  [scroll.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+                  [scroll.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+                  [scroll.bottomAnchor constraintEqualToAnchor:self.statusPanel.topAnchor constant:-8],
+                  [root.topAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.topAnchor constant:14],
+                  [root.bottomAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.bottomAnchor constant:-20],
+                  [root.leadingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.leadingAnchor constant:16],
+                  [root.trailingAnchor constraintEqualToAnchor:scroll.contentLayoutGuide.trailingAnchor constant:-16],
+                  [root.widthAnchor constraintEqualToAnchor:scroll.frameLayoutGuide.widthAnchor constant:-32]
+              ]];
+              return root;
+          }
+          - (void)headerIn:(UIStackView *)root title:(NSString *)title subtitle:(NSString *)subtitle {
+              UIStackView *head=[UIStackView new]; head.axis=UILayoutConstraintAxisVertical; head.spacing=5;
+              UILabel *heading=[self label:title size:28 color:primaryText()];
+              heading.accessibilityTraits|=UIAccessibilityTraitHeader;
+              [head addArrangedSubview:heading];
+              [head addArrangedSubview:[self label:subtitle size:14 color:mutedText()]];
+              [root addArrangedSubview:head];
+          }
+          - (UIStackView *)cardIn:(UIStackView *)root title:(NSString *)title symbol:(NSString *)symbol subtitle:(NSString *)subtitle {
+              UIStackView *card=[UIStackView new];
+              card.axis=UILayoutConstraintAxisVertical; card.spacing=9;
+              card.layoutMarginsRelativeArrangement=YES;
+              card.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(15,15,15,15);
+              [self installGlassIn:card radius:22];
+              UIStackView *heading=[UIStackView new];
+              heading.axis=UILayoutConstraintAxisHorizontal; heading.alignment=UIStackViewAlignmentCenter; heading.spacing=9;
+              UIImageView *icon=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
+              icon.tintColor=mint(); icon.contentMode=UIViewContentModeScaleAspectFit;
+              [self.accentIcons addObject:icon];
+              [NSLayoutConstraint activateConstraints:@[[icon.widthAnchor constraintEqualToConstant:22],[icon.heightAnchor constraintEqualToConstant:22]]];
+              UILabel *label=[self label:title size:17 color:primaryText()];
+              label.font=[UIFontMetrics.defaultMetrics scaledFontForFont:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]];
+              label.accessibilityTraits|=UIAccessibilityTraitHeader;
+              [heading addArrangedSubview:icon]; [heading addArrangedSubview:label];
+              [card addArrangedSubview:heading];
+              if (subtitle.length) [card addArrangedSubview:[self label:subtitle size:13 color:mutedText()]];
+              [root addArrangedSubview:card];
+              self.stack=card;
+              return card;
+          }
+          - (void)showPage:(NSUInteger)index {
+              if (index>=self.pages.count) return;
+              [self.view endEditing:YES];
+              for (NSUInteger i=0;i<self.pages.count;i++) self.pages[i].hidden=(i!=index);
+              self.tabs.selectedItem=index<self.tabs.items.count?self.tabs.items[index]:nil;
+              self.navigationItem.rightBarButtonItem.enabled=(index!=2);
+              if (index==1) self.publishTarget.text=[NSString stringWithFormat:@"目标：%@ / main / debs/",trim(self.publish.text)];
+          }
+          - (void)focusBuildStatus {
+              [self showPage:0];
+              [self.view layoutIfNeeded];
+              UIScrollView *scroll=self.pages.firstObject;
+              if (!scroll || !self.buildCard) return;
+              CGRect card=[self.buildCard convertRect:self.buildCard.bounds toView:scroll];
+              CGFloat maxY=MAX(0,scroll.contentSize.height-scroll.bounds.size.height);
+              [scroll setContentOffset:CGPointMake(0,MIN(maxY,MAX(0,CGRectGetMinY(card)-12))) animated:!UIAccessibilityIsReduceMotionEnabled()];
+          }
+          - (void)tabBar:(UITabBar *)tabBar didSelectItem:(UITabBarItem *)item {
+              [self showPage:(NSUInteger)item.tag];
+          }
+          - (void)viewDidLoad {
+              [super viewDidLoad];
+              self.title=@"iu Studio"; self.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
+              self.buttons=[NSMutableArray new]; self.pages=[NSMutableArray new];
+              self.accentLabels=[NSMutableArray new]; self.accentIcons=[NSMutableArray new];
+              self.themeFields=[NSMutableArray new]; self.primaryButtons=[NSMutableArray new];
+              self.glassViews=[NSMutableArray new]; self.glassCards=[NSMutableArray new];
+              [self loadTheme];
+
+              // The backdrop provides real colored light behind the native blur material.
+              self.themeBackdrop=[CAGradientLayer layer];
+              self.themeBackdrop.startPoint=CGPointMake(.10,0);
+              self.themeBackdrop.endPoint=CGPointMake(.85,1);
+              self.themeBackdrop.locations=@[@0,@.48,@1];
+              self.themeGlow=[CAGradientLayer layer];
+              self.themeGlow.type=kCAGradientLayerRadial;
+              self.themeGlow.startPoint=CGPointMake(.88,.18);
+              self.themeGlow.endPoint=CGPointMake(.12,.78);
+              self.themeGlow.locations=@[@0,@1];
+              [self.themeBackdrop addSublayer:self.themeGlow];
+              [self.view.layer insertSublayer:self.themeBackdrop atIndex:0];
+
+              // Keep the original network session and its redirect policy.
+              NSURLSessionConfiguration *c=NSURLSessionConfiguration.ephemeralSessionConfiguration;
+              c.HTTPShouldSetCookies=NO; c.URLCache=nil; c.timeoutIntervalForRequest=90;
+              self.session=[NSURLSession sessionWithConfiguration:c delegate:self delegateQueue:nil];
+
+              self.tabs=[UITabBar new]; self.tabs.translatesAutoresizingMaskIntoConstraints=NO;
+              self.tabs.delegate=self; self.tabs.itemPositioning=UITabBarItemPositioningFill;
+              self.tabs.items=@[
+                  [[UITabBarItem alloc] initWithTitle:@"构建" image:[UIImage systemImageNamed:@"hammer"] tag:0],
+                  [[UITabBarItem alloc] initWithTitle:@"发布" image:[UIImage systemImageNamed:@"shippingbox"] tag:1]
+              ];
+              self.tabs.items[0].selectedImage=[UIImage systemImageNamed:@"hammer.fill"];
+              self.tabs.items[1].selectedImage=[UIImage systemImageNamed:@"shippingbox.fill"];
+              [self.view addSubview:self.tabs];
+
+              // Shared activity strip; the import forms themselves are independent.
+              self.statusPanel=[UIStackView new];
+              self.statusPanel.axis=UILayoutConstraintAxisHorizontal;
+              self.statusPanel.alignment=UIStackViewAlignmentCenter; self.statusPanel.spacing=9;
+              self.statusPanel.layoutMarginsRelativeArrangement=YES;
+              self.statusPanel.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(10,12,10,12);
+              self.statusPanel.translatesAutoresizingMaskIntoConstraints=NO;
+              [self installGlassIn:self.statusPanel radius:16];
+              self.activity=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
+              self.activity.color=mint(); self.activity.hidesWhenStopped=YES; [self.activity stopAnimating];
+              [self.statusPanel addArrangedSubview:self.activity];
+              self.status=[self label:@"就绪 · 等待导入文件" size:12 color:mutedText()];
+              [self.statusPanel addArrangedSubview:self.status];
+              [self.view addSubview:self.statusPanel];
+              [NSLayoutConstraint activateConstraints:@[
+                  [self.tabs.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor],
+                  [self.tabs.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor],
+                  [self.tabs.bottomAnchor constraintEqualToAnchor:self.view.keyboardLayoutGuide.topAnchor],
+                  [self.tabs.heightAnchor constraintEqualToConstant:54],
+                  [self.statusPanel.leadingAnchor constraintEqualToAnchor:self.view.leadingAnchor constant:16],
+                  [self.statusPanel.trailingAnchor constraintEqualToAnchor:self.view.trailingAnchor constant:-16],
+                  [self.statusPanel.bottomAnchor constraintEqualToAnchor:self.tabs.topAnchor constant:-8]
+              ]];
+
+              // 01 — Build: only ZIP source files are accepted on this page.
+              UIStackView *buildPage=[self newPage];
+              [self headerIn:buildPage title:@"源码构建" subtitle:@"导入 Theos 项目，交给云端编译。"];
+              self.buildCard=[self cardIn:buildPage title:@"当前构建任务" symbol:@"waveform.path" subtitle:nil];
+              self.buildStatus=[self label:@"等待读取编译任务…" size:16 color:primaryText()];
+              [self.stack addArrangedSubview:self.buildStatus];
+              [self.stack addArrangedSubview:[self label:@"每 10 秒刷新 · 排队 / 运行计时" size:12 color:mutedText()]];
+              [self addButton:@"下载编译产物" symbol:@"arrow.down.to.line" action:@selector(downloadBuild) primary:YES];
+              [self pair:@"刷新状态" symbol:@"arrow.clockwise" action:@selector(refreshBuild) right:@"构建日志" symbol:@"doc.text" action:@selector(openRunLogs)];
+              [self addButton:@"重新构建最新源码" symbol:@"arrow.triangle.2.circlepath" action:@selector(rebuild) primary:NO];
+              [self cardIn:buildPage title:@"导入源码 ZIP" symbol:@"doc.zipper" subtitle:nil];
+              [self.stack addArrangedSubview:[self sectionLabel:@"源码文件路径"]];
+              self.sourcePath=[self field:@"" secure:NO];
+              self.sourcePath.placeholder=@"粘贴源码 ZIP 的完整路径";
+              self.sourcePath.accessibilityLabel=@"源码 ZIP 路径";
+              self.sourcePath.clearButtonMode=UITextFieldViewModeWhileEditing;
+              [self addPathRow:self.sourcePath];
+              [self addButton:@"导入源码并构建" symbol:@"hammer.fill" action:@selector(importSourcePath) primary:YES];
+              [self.stack addArrangedSubview:[self label:@"ZIP · 最大 20 MiB" size:12 color:mutedText()]];
+
+              [self cardIn:buildPage title:@"记录与文件" symbol:@"archivebox" subtitle:@"编译历史与本地安装包"];
+              [self pair:@"编译记录" symbol:@"clock" action:@selector(openBuild) right:@"下载文件" symbol:@"folder" action:@selector(showDownloads)];
+              [buildPage addArrangedSubview:[self label:@"编译成功后可下载并自动提取 DEB；无法提取时保留 ZIP。公开仓库请勿上传密钥等私密文件。" size:12 color:mutedText()]];
+
+              // 02 — Publish: only DEB files, never ZIP source archives.
+              UIStackView *publishPage=[self newPage];
+              [self headerIn:publishPage title:@"越狱源发布" subtitle:@"将已构建的 DEB 上传到自己的软件源。"];
+              [self cardIn:publishPage title:@"当前发布任务" symbol:@"waveform.path" subtitle:nil];
+              self.publishStatus=[self label:@"等待发布 DEB…" size:16 color:primaryText()];
+              [self.stack addArrangedSubview:self.publishStatus];
+              [self addButton:@"刷新发布状态" symbol:@"arrow.clockwise" action:@selector(refreshPublish) primary:NO];
+              [self cardIn:publishPage title:@"发布仓库" symbol:@"externaldrive.connected.to.line.below" subtitle:nil];
+              self.publishTarget=[self label:@"目标：软件源仓库 / main / debs/" size:14 color:primaryText()];
+              [self.stack addArrangedSubview:self.publishTarget];
+              [self.stack addArrangedSubview:[self label:@"提交后由软件源工作流自动部署。部署完成后刷新 Sileo。" size:12 color:mutedText()]];
+              [self cardIn:publishPage title:@"导入 DEB 安装包" symbol:@"shippingbox" subtitle:nil];
+              [self.stack addArrangedSubview:[self sectionLabel:@"安装包文件路径"]];
+              self.debPath=[self field:@"" secure:NO];
+              self.debPath.placeholder=@"粘贴 DEB 的完整路径";
+              self.debPath.accessibilityLabel=@"DEB 安装包路径";
+              self.debPath.clearButtonMode=UITextFieldViewModeWhileEditing;
+              [self addPathRow:self.debPath];
+              [self addButton:@"上传至越狱源" symbol:@"arrow.up.circle.fill" action:@selector(importDEBPath) primary:YES];
+              [self.stack addArrangedSubview:[self label:@"DEB · 最大 20 MiB" size:12 color:mutedText()]];
+              [publishPage addArrangedSubview:[self label:@"同名 DEB 将被替换，上传前会再次确认。仅发布自己或已获授权的安装包。" size:12 color:mutedText()]];
+
+              // 03 — Settings: native color pickers, glass controls and existing credentials.
+              UIStackView *settings=[self newPage];
+              [self headerIn:settings title:@"设置" subtitle:@"让工作台拥有自己的颜色。"];
+              [self cardIn:settings title:@"主题与玻璃" symbol:@"paintpalette" subtitle:@"选择预设，或自由搭配主色与背景。"];
+              self.themePresets=[[UISegmentedControl alloc] initWithItems:@[@"薄荷",@"冰蓝",@"紫雾",@"琥珀"]];
+              [self.themePresets.heightAnchor constraintGreaterThanOrEqualToConstant:36].active=YES;
+              [self.themePresets addTarget:self action:@selector(themePresetChanged:) forControlEvents:UIControlEventValueChanged];
+              self.themePresets.accessibilityLabel=@"主题预设";
+              [self.stack addArrangedSubview:self.themePresets];
+              self.themeSummary=[self label:@"" size:12 color:mutedText()];
+              [self.stack addArrangedSubview:self.themeSummary];
+              [self pair:@"主色" symbol:@"paintbrush" action:@selector(pickAccentColor) right:@"背景色" symbol:@"circle.lefthalf.filled" action:@selector(pickBaseColor)];
+              self.glassValue=[self sectionLabel:@"玻璃透明度"];
+              [self.stack addArrangedSubview:self.glassValue];
+              self.glassSlider=[UISlider new]; self.glassSlider.minimumValue=0; self.glassSlider.maximumValue=1;
+              self.glassSlider.continuous=YES; self.glassSlider.accessibilityLabel=@"玻璃透明度";
+              [self.glassSlider addTarget:self action:@selector(glassChanged:) forControlEvents:UIControlEventValueChanged];
+              [self.stack addArrangedSubview:self.glassSlider];
+              [self.stack addArrangedSubview:[self label:@"配色自动保存。深色主色会适当提亮，背景保持深色以保证文字清晰。系统降低透明度时使用不透明材质。" size:12 color:mutedText()]];
+              [self addButton:@"恢复默认主题" symbol:@"arrow.counterclockwise" action:@selector(resetTheme) primary:NO];
+
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              [self cardIn:settings title:@"仓库配置" symbol:@"externaldrive.connected.to.line.below" subtitle:@"默认分支 · main"];
+              self.build=[self field:[d stringForKey:@"buildRepo"] ?: @"qiuchun0629/iubianyi" secure:NO];
+              self.publish=[self field:[d stringForKey:@"publishRepo"] ?: @"qiuchun0629/iuchun886" secure:NO];
+              self.build.accessibilityLabel=@"编译仓库"; self.publish.accessibilityLabel=@"发布仓库";
+              self.build.keyboardType=UIKeyboardTypeASCIICapable; self.publish.keyboardType=UIKeyboardTypeASCIICapable;
+              [self.stack addArrangedSubview:[self sectionLabel:@"编译仓库"]];
+              [self.stack addArrangedSubview:self.build];
+              [self.stack addArrangedSubview:[self sectionLabel:@"发布仓库"]];
+              [self.stack addArrangedSubview:self.publish];
+              [self cardIn:settings title:@"访问令牌" symbol:@"lock.shield" subtitle:@"仅用于 GitHub API 请求"];
+              NSString *saved=readToken();
+              self.token=[self field:saved secure:YES]; self.token.placeholder=@"GitHub 访问令牌";
+              self.token.accessibilityLabel=@"GitHub 访问令牌";
+              self.token.keyboardType=UIKeyboardTypeASCIICapable;
+              [self.stack addArrangedSubview:self.token];
+              UIStackView *row=[UIStackView new]; row.axis=UILayoutConstraintAxisHorizontal; row.alignment=UIStackViewAlignmentCenter; row.spacing=8;
+              self.remember=[UISwitch new]; self.remember.on=saved.length>0; self.remember.onTintColor=mint();
+              self.remember.accessibilityLabel=@"记住令牌";
+              [self.remember setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
+              [row addArrangedSubview:[self label:@"记住令牌（系统钥匙串）" size:14 color:primaryText()]];
+              [row addArrangedSubview:self.remember]; [self.stack addArrangedSubview:row];
+              [self addButton:@"保存配置并测试连接" symbol:@"checkmark.circle" action:@selector(test) primary:YES];
+              [self addButton:@"清除本地令牌" symbol:@"trash" action:@selector(clear) primary:NO];
+              [settings addArrangedSubview:[self label:@"权限：Actions 只读 · Contents 读写 · Metadata 只读" size:12 color:mutedText()]];
+              UILabel *version=[self label:@"iu Studio  ·  V0.3.0\nRootHide / Glass Edition" size:12 color:mutedText()];
+              version.textAlignment=NSTextAlignmentCenter; [settings addArrangedSubview:version];
+
+              // Retain the existing ten-second build polling.
+              __weak Studio *weakSelf=self;
+              self.monitorTimer=[NSTimer scheduledTimerWithTimeInterval:10 repeats:YES block:^(NSTimer *timer){
+                  [weakSelf refreshBuild]; [weakSelf refreshPublish];
+              }];
+              self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
+              self.navigationItem.rightBarButtonItem.accessibilityLabel=@"设置";
+              [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(themeAccessibilityChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
+              [self applyTheme];
+              [self showPage:0];
+          }
+          - (void)viewDidAppear:(BOOL)animated {
+              [super viewDidAppear:animated];
+              [self consumeExternalFile];
+              [self refreshBuild]; [self refreshPublish];
+          }
+          - (void)openSettings { [self showPage:2]; }
+          - (void)done { [self.view endEditing:YES]; }
+          - (void)working:(BOOL)b message:(NSString *)s {
+              self.busy=b; self.status.text=s;
+              for (UIButton *button in self.buttons) { button.enabled=!b; button.alpha=b?.55:1; }
+              if (b) [self.activity startAnimating]; else [self.activity stopAnimating];
+              self.build.enabled=!b; self.publish.enabled=!b; self.token.enabled=!b; self.remember.enabled=!b;
+              self.sourcePath.enabled=!b; self.debPath.enabled=!b;
+          }
+          - (void)notice:(NSString *)message {
+              self.status.text = message;
+              if (!self.viewIfLoaded.window || self.presentedViewController) return;
+              UIAlertController *a = [UIAlertController alertControllerWithTitle:@"iu Studio" message:message preferredStyle:UIAlertControllerStyleAlert];
+              [a addAction:[UIAlertAction actionWithTitle:@"好" style:UIAlertActionStyleDefault handler:nil]];
+              [self presentViewController:a animated:YES completion:nil];
+          }
+          - (BOOL)validate {
+              [self done];
+              if (self.busy) return NO;
+              if (!validRepo(trim(self.build.text)) || !validRepo(trim(self.publish.text)) || !trim(self.token.text).length) {
+                  [self showPage:2];
+                  [self notice:@"请填写两个 用户名/仓库名 和访问令牌。"]; return NO;
+              }
+              return YES;
+          }
+          - (NSString *)error:(NSInteger)code network:(NSError *)e {
+              if (e) return @"网络请求失败，请检查网络后重试。";
+              NSDictionary *messages = @{@401:@"令牌无效或过期",@403:@"权限不足或仓库规则限制",@404:@"仓库、分支或文件不可访问",@409:@"文件提交冲突，请重试",@422:@"提交未通过 GitHub 验证"};
+              return [NSString stringWithFormat:@"HTTP %ld：%@",(long)code,messages[@(code)] ?: @"请求失败"];
+          }
+          - (void)URLSession:(NSURLSession *)session task:(NSURLSessionTask *)task willPerformHTTPRedirection:(NSHTTPURLResponse *)response newRequest:(NSURLRequest *)request completionHandler:(void (^)(NSURLRequest *))completionHandler {
+              if ([task.originalRequest valueForHTTPHeaderField:@"Authorization"].length ||
+                  ![request.URL.scheme.lowercaseString isEqualToString:@"https"] ||
+                  request.URL.user.length || request.URL.password.length) {
+                  completionHandler(nil);
+              } else {
+                  NSMutableURLRequest *safe=[request mutableCopy];
+                  [safe setValue:nil forHTTPHeaderField:@"Authorization"];
+                  [safe setValue:nil forHTTPHeaderField:@"Cookie"];
+                  completionHandler(safe);
+              }
+          }
+          - (void)request:(NSString *)method url:(NSURL *)url token:(NSString *)token body:(NSDictionary *)body reply:(Reply)reply {
+              if (!url || ![url.host isEqualToString:@"api.github.com"] || ![url.scheme isEqualToString:@"https"]) { reply(0,@{},nil); return; }
+              NSMutableURLRequest *r = [NSMutableURLRequest requestWithURL:url]; r.HTTPMethod=method;
+              [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+              [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+              [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
+              [r setValue:@"iu-Studio/0.3.0" forHTTPHeaderField:@"User-Agent"];
+              if (body) {
+                  NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
+                  if (e) { reply(0,@{},e); return; }
+                  [r setValue:@"application/json" forHTTPHeaderField:@"Content-Type"];
+              }
+              [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *e) {
+                  NSInteger code=[(NSHTTPURLResponse *)response statusCode];
+                  id obj=data.length?[NSJSONSerialization JSONObjectWithData:data options:0 error:NULL]:nil;
+                  NSDictionary *json=[obj isKindOfClass:NSDictionary.class]?obj:@{};
+                  dispatch_async(dispatch_get_main_queue(),^{reply(code,json,e);});
+              }] resume];
+          }
+          - (void)test {
+              if (![self validate]) return;
+              NSString *b=trim(self.build.text),*p=trim(self.publish.text),*t=trim(self.token.text);
+              [self working:YES message:@"正在检查两个仓库…"];
+              [self request:@"GET" url:api(b,@"branches/main",nil) token:t body:nil reply:^(NSInteger a,NSDictionary *j,NSError *e) {
+                  if (a!=200 || e) { [self working:NO message:[self error:a network:e]]; return; }
+                  [self request:@"GET" url:api(p,@"branches/main",nil) token:t body:nil reply:^(NSInteger k,NSDictionary *j2,NSError *e2) {
+                      if (k!=200 || e2) { [self working:NO message:[self error:k network:e2]]; return; }
+                      [NSUserDefaults.standardUserDefaults setObject:b forKey:@"buildRepo"];
+                      [NSUserDefaults.standardUserDefaults setObject:p forKey:@"publishRepo"];
+                      OSStatus s=saveToken(self.remember.on?t:@"");
+                      [self working:NO message:s==errSecSuccess?@"两个仓库均可读取；写入权限将在上传时验证。":@"仓库读取成功，但钥匙串操作失败，请勿明文保存令牌。"];
+                  }];
+              }];
+          }
+          - (void)clear {
+              OSStatus s=saveToken(@""); self.token.text=@""; self.remember.on=NO;
+              [self working:NO message:s==errSecSuccess?@"本地令牌已清除。":@"钥匙串清除失败，请在 GitHub 撤销令牌。"];
+          }
+
+          #pragma mark - Filza and document import
+
+          - (void)openFilza {
+              [self done];
+              if (self.busy) return;
+              self.status.text = @"正在尝试打开 Filza…";
+              if (launchFilzaByIdentifier()) {
+                  self.status.text = @"请在 Filza 复制文件路径，返回后粘贴并导入。";
+                  return;
+              }
+              [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"filza://"] options:@{} completionHandler:^(BOOL success) {
+                  if (success) {
+                      self.status.text = @"请在 Filza 复制文件路径，返回后粘贴并导入。";
+                  } else {
+                      [self notice:@"无法自动打开 Filza。请从桌面手动打开 Filza，复制文件路径后返回本应用。"];
+                  }
+              }];
+          }
+          - (void)importSourcePath { [self importPathFrom:self.sourcePath expected:1]; }
+          - (void)importDEBPath { [self importPathFrom:self.debPath expected:0]; }
+          - (void)importPathFrom:(UITextField *)field expected:(NSInteger)expected {
+              if (![self validate]) return;
+              NSString *p = trim(field.text);
+              NSURL *u = nil;
+              if ([p hasPrefix:@"/"]) {
+                  u = [NSURL fileURLWithPath:p];
+              } else if ([p.lowercaseString hasPrefix:@"file://"]) {
+                  u = [NSURL URLWithString:p];
+              }
+              if (!u.isFileURL || ![u.path hasPrefix:@"/"] ||
+                  (u.host.length && ![u.host.lowercaseString isEqualToString:@"localhost"])) {
+                  [self notice:expected==1?@"请粘贴完整 ZIP 文件路径，例如 /var/mobile/Documents/project.zip。":@"请粘贴完整 DEB 文件路径，例如 /var/mobile/Documents/package.deb。"];
+                  return;
+              }
+              [self prepareURL:u expected:expected];
+          }
+          - (void)receiveFileURL:(NSURL *)url {
+              if (!url.isFileURL) return;
+              self.pendingExternalURL = url;
+              [self consumeExternalFile];
+          }
+          - (void)consumeExternalFile {
+              if (!self.pendingExternalURL || !self.viewIfLoaded.window ||
+                  UIApplication.sharedApplication.applicationState != UIApplicationStateActive) return;
+              NSURL *u = self.pendingExternalURL;
+              self.pendingExternalURL = nil;
+              if (self.busy || self.presentedViewController) {
+                  self.status.text = @"当前有任务或弹窗，请完成后从 Filza 重新导入。";
+                  return;
+              }
+              NSString *ext=u.pathExtension.lowercaseString;
+              if ([ext isEqualToString:@"zip"]) {
+                  [self showPage:0]; self.sourcePath.text=u.path;
+                  [self prepareURL:u expected:1];
+              } else if ([ext isEqualToString:@"deb"]) {
+                  [self showPage:1]; self.debPath.text=u.path;
+                  [self prepareURL:u expected:0];
+              } else {
+                  [self notice:@"仅支持 ZIP 源码和 DEB 安装包。"];
+              }
+          }
+          - (void)prepareURL:(NSURL *)u expected:(NSInteger)expected {
+              if (![self validate]) return;
+              if (self.presentedViewController) {
+                  self.status.text = @"请关闭当前弹窗后重新导入。";
+                  return;
+              }
+              NSString *name = u.lastPathComponent;
+              NSString *ext = u.pathExtension.lowercaseString;
+              BOOL zip = [ext isEqualToString:@"zip"];
+              BOOL deb = [ext isEqualToString:@"deb"];
+              if (!u.isFileURL || !name.length || (!zip && !deb) ||
+                  (expected == 1 && !zip) || (expected == 0 && !deb) ||
+                  [name containsString:@"\n"] || [name containsString:@"\r"]) {
+                  [self notice:expected==1?@"构建页面仅接受 ZIP 源码，请检查文件类型。":(expected==0?@"发布页面仅接受 DEB 安装包，请检查文件类型。":@"请选择正确的 ZIP 源码或 DEB 安装包。")]; return;
+              }
+              NSString *repo = trim(zip?self.build.text:self.publish.text);
+              NSString *token = trim(self.token.text);
+              NSString *path = zip?@"incoming/project.zip":[@"debs/" stringByAppendingString:name];
+
+              [self working:YES message:@"正在读取并检查文件…"];
+              dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED,0), ^{
+                  BOOL scoped = [u startAccessingSecurityScopedResource];
+                  NSNumber *regular = nil, *size = nil;
+                  NSError *error = nil;
+                  NSData *data = nil;
+                  NSString *failure = nil;
+                  if (![u getResourceValue:&regular forKey:NSURLIsRegularFileKey error:&error] || !regular.boolValue) {
+                      failure = @"找不到文件或该路径不是普通文件。请检查 Filza 复制的完整路径和文件访问权限。";
+                  } else if (![u getResourceValue:&size forKey:NSURLFileSizeKey error:&error]) {
+                      failure = @"无法获取文件大小，请检查访问权限。";
+                  } else if (size.unsignedLongLongValue == 0 || size.unsignedLongLongValue > maxFileSize) {
+                      failure = @"文件为空或超过 20 MiB。";
+                  } else {
+                      data = [NSData dataWithContentsOfURL:u options:0 error:&error];
+                      if (!data.length || data.length > maxFileSize) {
+                          failure = [NSString stringWithFormat:@"无法读取文件或超过 20 MiB。%@", error.localizedDescription ?: @""];
+                      } else {
+                          const unsigned char *b = data.bytes;
+                          BOOL magic = zip?(data.length>=4 && b[0]=='P' && b[1]=='K' &&
+                              ((b[2]==3 && b[3]==4) || (b[2]==5 && b[3]==6) || (b[2]==7 && b[3]==8))):
+                              (data.length>=8 && memcmp(b,"!<arch>\n",8)==0);
+                          if (!magic) failure = @"文件内容与扩展名不符。";
+                      }
+                  }
+                  if (scoped) [u stopAccessingSecurityScopedResource];
+                  dispatch_async(dispatch_get_main_queue(), ^{
+                      if (failure) {
+                          [self working:NO message:failure];
+                          [self notice:failure];
+                          return;
+                      }
+                      NSString *sizeText = [NSByteCountFormatter stringFromByteCount:(long long)data.length countStyle:NSByteCountFormatterCountStyleFile];
+                      [self working:NO message:[NSString stringWithFormat:@"已读取：%@（%@）",name,sizeText]];
+                      NSString *message = [NSString stringWithFormat:@"%@\n大小：%@\n→ %@ / main / %@\n同名文件会被替换，请确认文件可公开发布。",name,sizeText,repo,path];
+                      UIAlertController *a = [UIAlertController alertControllerWithTitle:zip?@"确认上传源码":@"确认发布 DEB" message:message preferredStyle:UIAlertControllerStyleAlert];
+                      [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+                      [a addAction:[UIAlertAction actionWithTitle:zip?@"上传并编译":@"确认发布" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                          [self upload:data repo:repo path:path token:token zip:zip];
+                      }]];
+                      if (self.viewIfLoaded.window && !self.presentedViewController) {
+                          [self presentViewController:a animated:YES completion:nil];
+                      } else {
+                          self.status.text = @"文件已读取，请关闭其他弹窗后重新导入并确认上传。";
+                      }
+                  });
+              });
+          }
+          - (void)upload:(NSData *)data repo:(NSString *)repo path:(NSString *)path token:(NSString *)token zip:(BOOL)zip {
+              if (zip) {
+                  [self beginBuild:data repo:repo token:token];
+                  return;
+              }
+              NSString *suffix=[@"contents/" stringByAppendingString:path];
+              [self working:YES message:@"正在检查同名文件…"];
+              [self request:@"GET" url:api(repo,suffix,@"main") token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e){
+                  if(e||(code!=200&&code!=404)){[self working:NO message:[self error:code network:e]];return;}
+                  NSString *sha=[j[@"sha"] isKindOfClass:NSString.class]?j[@"sha"]:nil;
+                  if(code==200&&!sha.length){[self working:NO message:@"同名路径不是可更新的文件。"];return;}
+                  NSMutableDictionary *body=[@{@"message":@"iu Studio: publish DEB",@"branch":@"main",@"content":[data base64EncodedStringWithOptions:0]} mutableCopy];
+                  if(sha.length)body[@"sha"]=sha;
+                  [self working:YES message:@"正在上传，请保持应用打开…"];
+                  [self request:@"PUT" url:api(repo,suffix,nil) token:token body:body reply:^(NSInteger result,NSDictionary *j2,NSError *e2){
+                      if(!e2&&(result==200||result==201)) {
+                          NSDictionary *commit=[j2[@"commit"] isKindOfClass:NSDictionary.class]?j2[@"commit"]:@{};
+                          NSString *commitSHA=[commit[@"sha"] isKindOfClass:NSString.class]?commit[@"sha"]:nil;
+                          NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+                          [d setObject:repo forKey:@"iuPublishRepo"];
+                          [d setObject:commitSHA ?: @"" forKey:@"iuPublishSHA"];
+                          [d setObject:NSDate.date forKey:@"iuPublishSince"];
+                          self.publishStatus.text=@"DEB 已提交 · 等待发布任务创建";
+                          [self working:NO message:@"DEB 已提交，请等待软件源部署后刷新 Sileo。"];
+                          [self refreshPublish];
+                      } else [self working:NO message:[self error:result network:e2]];
+                  }];
+              }];
+          }
+
+          #pragma mark - Atomic build requests (Contents read/write, Actions read-only)
+
+          // The ZIP and a fresh request marker are committed together. No workflow
+          // dispatch permission, duplicate push, or ZIP-content mutation is required.
+          - (void)buildFailure:(NSString *)stage code:(NSInteger)code error:(NSError *)error {
+              NSString *detail=[self error:code network:error];
+              if (!error && (code==409 || code==422))
+                  detail=@"提交冲突或仓库规则拒绝更新，请检查 main 分支后重试。不会强制覆盖其他提交。";
+              NSString *message=[NSString stringWithFormat:@"%@失败：%@",stage,detail];
+              [self working:NO message:message];
+              [self notice:message];
+          }
+          - (void)rebuild {
+              if (![self validate] || self.presentedViewController) return;
+              NSString *repo=trim(self.build.text), *token=trim(self.token.text);
+              UIAlertController *a=[UIAlertController alertControllerWithTitle:@"重新构建" message:[NSString stringWithFormat:@"使用 %@ 的 main 分支中现有的 incoming/project.zip 创建一次新构建，不需要再次上传 ZIP。",repo] preferredStyle:UIAlertControllerStyleAlert];
+              [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+              [a addAction:[UIAlertAction actionWithTitle:@"开始构建" style:UIAlertActionStyleDefault handler:^(UIAlertAction *action) {
+                  [self beginBuild:nil repo:repo token:token];
+              }]];
+              [self presentViewController:a animated:YES completion:nil];
+          }
+          - (void)openRunLogs {
+              NSString *repo=trim(self.build.text);
+              if (!validRepo(repo)) { [self notice:@"请先填写正确的编译仓库。"]; return; }
+              NSNumber *rid=[self.runRepo isEqualToString:repo] && [self.currentRun[@"id"] isKindOfClass:NSNumber.class]?self.currentRun[@"id"]:nil;
+              NSURLComponents *c=[NSURLComponents new];
+              c.scheme=@"https"; c.host=@"github.com";
+              c.path=rid?[NSString stringWithFormat:@"/%@/actions/runs/%@",repo,rid]:[NSString stringWithFormat:@"/%@/actions/workflows/iu-project.yml",repo];
+              if (c.URL) [UIApplication.sharedApplication openURL:c.URL options:@{} completionHandler:nil];
+          }
+          - (void)beginBuild:(NSData *)data repo:(NSString *)repo token:(NSString *)token {
+              if (self.busy) return;
+              [self working:YES message:@"正在检查编译工作流…"];
+              [self request:@"GET" url:api(repo,@"actions/workflows/iu-project.yml",nil) token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (e || code!=200) {
+                      [self buildFailure:@"读取 iu-project.yml（请检查 Actions 只读权限）" code:code error:e]; return;
+                  }
+                  if (![iuString(j[@"state"]) isEqualToString:@"active"]) {
+                      [self working:NO message:@"编译工作流未启用。"];
+                      [self notice:@"请在 GitHub Actions 中启用 iu-project.yml，再重新构建。"]; return;
+                  }
+                  [self request:@"GET" url:api(repo,@"git/ref/heads/main",nil) token:token body:nil reply:^(NSInteger c,NSDictionary *r,NSError *err) {
+                      if (err || c!=200) { [self buildFailure:@"读取 main 分支" code:c error:err]; return; }
+                      NSString *base=iuString(iuDict(r[@"object"])[@"sha"]);
+                      if (!iuGitSHA(base)) { [self buildFailure:@"读取 main 提交" code:0 error:nil]; return; }
+                      [self checkBuildWorkflow:data repo:repo token:token base:base];
+                  }];
+              }];
+          }
+          - (void)checkBuildWorkflow:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base {
+              // Read the workflow at the exact parent commit, not a moving branch.
+              [self request:@"GET" url:api(repo,@"contents/.github/workflows/iu-project.yml",base) token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (e || code!=200) { [self buildFailure:@"检查构建触发配置" code:code error:e]; return; }
+                  NSData *raw=[[NSData alloc] initWithBase64EncodedString:iuString(j[@"content"]) options:NSDataBase64DecodingIgnoreUnknownCharacters];
+                  NSString *workflow=raw?[[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding]:nil;
+                  if (![workflow containsString:iuBuildWorkflowVersion] || ![workflow containsString:iuBuildMarkerPath]) {
+                      [self working:NO message:@"需要先升级 iu-project.yml。"];
+                      [self notice:@"请先在 GitHub 覆盖 V0.2.6 或更新版本配套的 iu-project.yml，再重新构建。旧工作流不支持构建请求标记。"]; return;
+                  }
+                  [self readBuildTree:data repo:repo token:token base:base];
+              }];
+          }
+          - (void)readBuildTree:(NSData *)data repo:(NSString *)repo token:(NSString *)token base:(NSString *)base {
+              [self working:YES message:@"正在准备本次构建提交…"];
+              [self request:@"GET" url:api(repo,[@"git/commits/" stringByAppendingString:base],nil) token:token body:nil reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (e || code!=200) { [self buildFailure:@"读取仓库文件树" code:code error:e]; return; }
+                  NSString *tree=iuString(iuDict(j[@"tree"])[@"sha"]);
+                  if (!iuGitSHA(tree)) { [self buildFailure:@"读取文件树 SHA" code:0 error:nil]; return; }
+                  if (data) {
+                      [self working:YES message:@"正在上传源码 ZIP，请保持应用打开…"];
+                      NSDictionary *body=@{@"content":[data base64EncodedStringWithOptions:0],@"encoding":@"base64"};
+                      [self request:@"POST" url:api(repo,@"git/blobs",nil) token:token body:body reply:^(NSInteger c,NSDictionary *r,NSError *err) {
+                          NSString *blob=iuString(r[@"sha"]);
+                          if (err || c!=201 || !iuGitSHA(blob)) { [self buildFailure:@"上传源码 ZIP" code:c error:err]; return; }
+                          [self createBuildTree:blob includeSource:YES repo:repo token:token base:base tree:tree];
+                      }];
+                  } else {
+                      [self request:@"GET" url:api(repo,@"contents/incoming/project.zip",base) token:token body:nil reply:^(NSInteger c,NSDictionary *r,NSError *err) {
+                          if (!err && c==404) {
+                              [self working:NO message:@"编译仓库中还没有源码 ZIP。"];
+                              [self notice:@"请先导入一次源码 ZIP，再使用重新构建。"]; return;
+                          }
+                          NSString *blob=iuString(r[@"sha"]);
+                          if (err || c!=200 || !iuGitSHA(blob) || ![iuString(r[@"type"]) isEqualToString:@"file"]) {
+                              [self buildFailure:@"检查仓库中的源码 ZIP" code:c error:err]; return;
+                          }
+                          [self createBuildTree:blob includeSource:NO repo:repo token:token base:base tree:tree];
+                      }];
+                  }
+              }];
+          }
+          - (void)createBuildTree:(NSString *)blob includeSource:(BOOL)includeSource repo:(NSString *)repo token:(NSString *)token base:(NSString *)base tree:(NSString *)tree {
+              NSString *requestID=NSUUID.UUID.UUIDString;
+              NSISO8601DateFormatter *clock=[NSISO8601DateFormatter new];
+              NSDictionary *marker=@{@"schema":@1,@"request_id":requestID,@"source_sha":blob,
+                  @"requested_at":[clock stringFromDate:NSDate.date],@"kind":includeSource?@"upload":@"rebuild"};
+              NSData *encoded=[NSJSONSerialization dataWithJSONObject:marker options:NSJSONWritingSortedKeys error:NULL];
+              NSString *markerText=encoded?[[NSString alloc] initWithData:encoded encoding:NSUTF8StringEncoding]:nil;
+              if (!markerText.length) { [self buildFailure:@"生成构建请求" code:0 error:nil]; return; }
+              NSMutableArray *entries=[NSMutableArray new];
+              if (includeSource) [entries addObject:@{@"path":@"incoming/project.zip",@"mode":@"100644",@"type":@"blob",@"sha":blob}];
+              [entries addObject:@{@"path":iuBuildMarkerPath,@"mode":@"100644",@"type":@"blob",@"content":[markerText stringByAppendingString:@"\n"]}];
+              [self working:YES message:@"正在生成唯一构建请求…"];
+              [self request:@"POST" url:api(repo,@"git/trees",nil) token:token body:@{@"base_tree":tree,@"tree":entries} reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  NSString *newTree=iuString(j[@"sha"]);
+                  if (e || code!=201 || !iuGitSHA(newTree)) { [self buildFailure:@"创建构建文件树" code:code error:e]; return; }
+                  [self createBuildCommit:newTree base:base repo:repo token:token includeSource:includeSource];
+              }];
+          }
+          - (void)createBuildCommit:(NSString *)tree base:(NSString *)base repo:(NSString *)repo token:(NSString *)token includeSource:(BOOL)includeSource {
+              NSDictionary *body=@{@"message":includeSource?@"iu Studio: upload and build source":@"iu Studio: rebuild source",
+                  @"tree":tree,@"parents":@[base]};
+              [self request:@"POST" url:api(repo,@"git/commits",nil) token:token body:body reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  NSString *sha=iuString(j[@"sha"]);
+                  if (e || code!=201 || !iuGitSHA(sha)) { [self buildFailure:@"创建构建提交" code:code error:e]; return; }
+                  [self pushBuildCommit:sha repo:repo token:token];
+              }];
+          }
+          - (void)pushBuildCommit:(NSString *)sha repo:(NSString *)repo token:(NSString *)token {
+              [self working:YES message:@"正在提交构建请求至 main…"];
+              // Non-forced update: concurrent changes to main cannot be overwritten.
+              [self request:@"PATCH" url:api(repo,@"git/refs/heads/main",nil) token:token body:@{@"sha":sha,@"force":@NO} reply:^(NSInteger code,NSDictionary *j,NSError *e) {
+                  if (!e && code==200 && [iuString(iuDict(j[@"object"])[@"sha"]) isEqualToString:sha]) {
+                      [self working:NO message:@"构建请求已提交，正在等待 GitHub 创建任务。"];
+                      [self trackCommit:sha repo:repo uncertain:NO];
+                  } else if (e || code==200 || code==0 || code>=500) {
+                      // A network interruption may occur after GitHub has updated main.
+                      // Track this exact SHA; never automatically push another request.
+                      [self working:NO message:@"提交结果暂未确认，正在检查对应编译任务。"];
+                      [self trackCommit:sha repo:repo uncertain:YES];
+                  } else {
+                      [self buildFailure:@"更新 main 分支" code:code error:e];
+                  }
+              }];
+          }
+
+          #pragma mark - Build monitoring and in-app artifact download
+
+          static NSString *iuString(id value) {
+              return [value isKindOfClass:NSString.class] ? value : @"";
+          }
+          static NSNumber *iuNumber(id value) {
+              return [value isKindOfClass:NSNumber.class] ? value : nil;
+          }
+          static NSDate *iuDate(id value) {
+              NSString *s=iuString(value);
+              if (!s.length) return nil;
+              NSISO8601DateFormatter *f=[NSISO8601DateFormatter new];
+              NSDate *d=[f dateFromString:s];
+              if (!d) {
+                  f.formatOptions=NSISO8601DateFormatWithInternetDateTime|NSISO8601DateFormatWithFractionalSeconds;
+                  d=[f dateFromString:s];
+              }
+              return d;
+          }
+          static NSString *iuDuration(NSTimeInterval t) {
+              long long s=(long long)MAX(0,t);
+              return s>=3600?[NSString stringWithFormat:@"%lld 小时 %02lld 分 %02lld 秒",s/3600,(s/60)%60,s%60]:
+                  [NSString stringWithFormat:@"%lld 分 %02lld 秒",s/60,s%60];
+          }
+          - (void)refreshPublish {
+              if (!self.isViewLoaded || UIApplication.sharedApplication.applicationState!=UIApplicationStateActive || self.publishPolling) return;
+              NSString *repo=trim(self.publish.text), *token=trim(self.token.text);
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              NSString *sha=[d stringForKey:@"iuPublishSHA"];
+              NSDate *submitted=[d objectForKey:@"iuPublishSince"];
+              if (!validRepo(repo) || !token.length) { self.publishStatus.text=@"请先配置发布仓库与令牌"; return; }
+              if (![[d stringForKey:@"iuPublishRepo"] isEqualToString:repo]) { self.publishStatus.text=@"等待发布 DEB…"; return; }
+              if (!sha.length) { self.publishStatus.text=@"提交成功，但未取得提交 SHA，无法确认发布任务"; return; }
+              NSURLComponents *c=[NSURLComponents componentsWithURL:api(repo,@"actions/runs",nil) resolvingAgainstBaseURL:NO];
+              c.queryItems=@[[NSURLQueryItem queryItemWithName:@"head_sha" value:sha],
+                  [NSURLQueryItem queryItemWithName:@"branch" value:@"main"],
+                  [NSURLQueryItem queryItemWithName:@"per_page" value:@"100"]];
+              self.publishPolling=YES;
+              [self request:@"GET" url:c.URL token:token body:nil reply:^(NSInteger code,NSDictionary *json,NSError *error){
+                  self.publishPolling=NO;
+                  if (![repo isEqualToString:trim(self.publish.text)] || ![token isEqualToString:trim(self.token.text)] || ![sha isEqualToString:[d stringForKey:@"iuPublishSHA"]]) return;
+                  if (error || code!=200) { self.publishStatus.text=[NSString stringWithFormat:@"发布状态读取失败：%@",[self error:code network:error]]; return; }
+                  NSArray *runs=[json[@"workflow_runs"] isKindOfClass:NSArray.class]?json[@"workflow_runs"]:@[];
+                  NSMutableArray *matched=[NSMutableArray new];
+                  for (NSDictionary *run in runs) if ([run isKindOfClass:NSDictionary.class] && [iuString(run[@"head_sha"]) isEqualToString:sha]) [matched addObject:run];
+                  if (!matched.count) {
+                      NSTimeInterval elapsed=submitted?[NSDate.date timeIntervalSinceDate:submitted]:0;
+                      self.publishStatus.text=[NSString stringWithFormat:@"%@\\n已等待 %@",elapsed>120?@"尚未检测到发布工作流，请检查触发条件":@"等待发布任务创建",iuDuration(elapsed)];
+                      return;
+                  }
+                  BOOL running=NO, queued=NO, failed=NO, unknown=NO;
+                  NSDate *first=nil,*start=nil,*last=nil;
+                  for (NSDictionary *run in matched) {
+                      NSString *status=iuString(run[@"status"]), *result=iuString(run[@"conclusion"]);
+                      if ([status isEqualToString:@"in_progress"]) running=YES;
+                      else if ([@[@"queued",@"requested",@"pending",@"waiting"] containsObject:status]) queued=YES;
+                      else if (![status isEqualToString:@"completed"]) unknown=YES;
+                      else if (![result isEqualToString:@"success"]) failed=YES;
+                      NSDate *a=iuDate(run[@"created_at"]), *b=iuDate(run[@"run_started_at"]), *z=iuDate(run[@"updated_at"]);
+                      if (a && (!first || [a compare:first]==NSOrderedAscending)) first=a;
+                      if (b && (!start || [b compare:start]==NSOrderedAscending)) start=b;
+                      if (z && (!last || [z compare:last]==NSOrderedDescending)) last=z;
+                  }
+                  BOOL active=running||queued||unknown;
+                  NSString *state=running?@"🔵 发布中":queued?@"🟡 排队中":unknown?@"等待状态":failed?@"🔴 发布任务未全部成功":@"🟢 发布工作流成功";
+                  NSDate *end=active?NSDate.date:(last ?: NSDate.date);
+                  NSDate *begin=running?(start ?: first):(first ?: submitted);
+                  NSString *duration=begin?iuDuration([end timeIntervalSinceDate:begin]):@"—";
+                  NSDateFormatter *fmt=[NSDateFormatter new]; fmt.dateFormat=@"MM-dd HH:mm:ss";
+                  NSString *detail=[NSString stringWithFormat:@"\\n%@ · %lu 个关联任务\\n提交：%@",active?(running?@"已运行":@"已等待"):@"工作流总耗时",(unsigned long)matched.count,submitted?[fmt stringFromDate:submitted]:@"—"];
+                  if (!active) detail=[detail stringByAppendingFormat:@"\\n完成：%@",[fmt stringFromDate:end]];
+                  NSMutableAttributedString *display=[[NSMutableAttributedString alloc] initWithString:state attributes:@{NSForegroundColorAttributeName:running?iuColor(0x9CD8FF):queued?iuColor(0xFFD18A):failed?iuColor(0xFF9490):mint(),NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]}];
+                  [display appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\\n" stringByAppendingString:duration] attributes:@{NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:30 weight:UIFontWeightSemibold]}]];
+                  [display appendAttributedString:[[NSAttributedString alloc] initWithString:detail attributes:@{NSForegroundColorAttributeName:mutedText(),NSFontAttributeName:[UIFont systemFontOfSize:12]}]];
+                  self.publishStatus.attributedText=display;
+              }];
+          }
+          static NSString *iuRunState(NSDictionary *run) {
+              NSString *status=iuString(run[@"status"]), *result=iuString(run[@"conclusion"]);
+              if ([status isEqualToString:@"completed"]) {
+                  NSDictionary *states=@{@"success":@"🟢 编译成功",@"failure":@"🔴 编译失败",
+                      @"cancelled":@"⚪ 编译已取消",@"timed_out":@"编译超时",@"skipped":@"已跳过",
+                      @"action_required":@"需要处理",@"neutral":@"已结束"};
+                  return states[result] ?: @"已结束";
+              }
+              if ([status isEqualToString:@"in_progress"]) return @"🔵 正在编译";
+              if ([status isEqualToString:@"queued"] || [status isEqualToString:@"requested"] ||
+                  [status isEqualToString:@"pending"]) return @"🟡 正在排队，等待编译";
+              if ([status isEqualToString:@"waiting"]) return @"🟠 等待运行条件";
+              return status.length?status:@"等待状态";
+          }
+          static NSURL *iuRunsURL(NSString *repo, NSString *sha, NSUInteger count) {
+              NSURLComponents *c=[NSURLComponents componentsWithURL:api(repo,@"actions/workflows/iu-project.yml/runs",nil) resolvingAgainstBaseURL:NO];
+              NSMutableArray *q=[NSMutableArray arrayWithArray:@[
+                  [NSURLQueryItem queryItemWithName:@"branch" value:@"main"],
+                  [NSURLQueryItem queryItemWithName:@"per_page" value:[NSString stringWithFormat:@"%lu",(unsigned long)count]]
+              ]];
+              if (sha.length) {
+                  [q addObject:[NSURLQueryItem queryItemWithName:@"head_sha" value:sha]];
+                  [q addObject:[NSURLQueryItem queryItemWithName:@"event" value:@"push"]];
+              }
+              c.queryItems=q;
+              return c.URL;
+          }
+          - (void)showPendingBuild:(NSString *)sha {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              NSTimeInterval now=NSDate.date.timeIntervalSince1970;
+              NSTimeInterval since=[d doubleForKey:@"iuMonitorSince"];
+              if (since<=0 || since>now) {
+                  since=now; [d setDouble:since forKey:@"iuMonitorSince"];
+              }
+              NSTimeInterval elapsed=MAX(0,now-since);
+              BOOL uncertain=[d boolForKey:@"iuMonitorUnconfirmed"];
+              BOOL timedOut=elapsed>=iuBuildMatchTimeout;
+              NSString *heading=timedOut?@"尚未找到本次编译任务":(uncertain?@"正在确认构建提交":@"🟠 已提交 · 等待 GitHub 创建任务");
+              NSString *shortSHA=sha.length>7?[sha substringToIndex:7]:sha;
+              NSString *detail=timedOut?
+                  (uncertain?@"提交结果未确认，请先检查 GitHub 提交与 Actions 记录，再决定是否重新构建。":
+                   @"GitHub 尚未返回匹配任务，请检查工作流触发条件或 Actions 队列。"):
+                  (uncertain?@"网络中断，正在核对本次提交。":@"正在等待 GitHub 创建本次提交对应的任务。");
+              UIColor *color=timedOut?[UIColor colorWithRed:1 green:.58 blue:.55 alpha:1]:[UIColor colorWithRed:.96 green:.78 blue:.40 alpha:1];
+              NSMutableAttributedString *display=[[NSMutableAttributedString alloc] initWithString:heading attributes:@{
+                  NSForegroundColorAttributeName:color,NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]}];
+              [display appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\n" stringByAppendingString:iuDuration(elapsed)] attributes:@{
+                  NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:30 weight:UIFontWeightSemibold]}]];
+              NSString *body=[NSString stringWithFormat:@"\n提交 %@ · 已等待\n%@\n仍会每 10 秒查询，不会自动重复提交。",shortSHA,detail];
+              [display appendAttributedString:[[NSAttributedString alloc] initWithString:body attributes:@{
+                  NSForegroundColorAttributeName:mutedText(),NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]}]];
+              NSMutableParagraphStyle *paragraph=[NSMutableParagraphStyle new]; paragraph.lineSpacing=4; paragraph.paragraphSpacing=5;
+              [display addAttribute:NSParagraphStyleAttributeName value:paragraph range:NSMakeRange(0,display.length)];
+              self.buildStatus.attributedText=display;
+          }
+          - (void)trackCommit:(NSString *)sha repo:(NSString *)repo uncertain:(BOOL)uncertain {
+              if (!iuGitSHA(sha)) { [self notice:@"无法确认本次提交 SHA，请查看 GitHub 编译记录。"]; return; }
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              [d setObject:repo forKey:@"iuMonitorRepo"];
+              [d setObject:sha forKey:@"iuMonitorSHA"];
+              [d setDouble:NSDate.date.timeIntervalSince1970 forKey:@"iuMonitorSince"];
+              [d setBool:uncertain forKey:@"iuMonitorUnconfirmed"];
+              [d removeObjectForKey:@"iuMonitorRun"];
+              self.monitorEpoch++; self.monitorInFlight=NO; self.currentRun=nil;
+              self.runRepo=nil;
+              [self showPendingBuild:sha];
+              [self focusBuildStatus];
+              [self refreshBuild];
+          }
+          - (void)renderRun {
+              NSDictionary *run=self.currentRun;
+              if (!run) return;
+              NSString *state=iuRunState(run), *status=iuString(run[@"status"]);
+              BOOL completed=[status isEqualToString:@"completed"];
+              NSDate *start=iuDate(run[@"run_started_at"]), *created=iuDate(run[@"created_at"]);
+              BOOL queued=[@[@"queued",@"requested",@"pending",@"waiting"] containsObject:status];
+              NSDate *begin=queued?created:(start ?: created);
+              NSDate *end=completed?iuDate(run[@"updated_at"]):[NSDate date];
+              NSString *duration=(begin && end)?iuDuration([end timeIntervalSinceDate:begin]):@"—";
+              NSString *sha=iuString(run[@"head_sha"]);
+              if (sha.length>7) sha=[sha substringToIndex:7];
+              UIColor *stateColor=mint();
+              if ([status isEqualToString:@"in_progress"]) stateColor=iuColor(0x9CD8FF);
+              else if (!completed) stateColor=iuColor(0xFFD18A);
+              else if ([iuString(run[@"conclusion"]) isEqualToString:@"cancelled"]) stateColor=mutedText();
+              else if (![iuString(run[@"conclusion"]) isEqualToString:@"success"])
+                  stateColor=[UIColor colorWithRed:1 green:.58 blue:.55 alpha:1];
+              NSString *heading=[NSString stringWithFormat:@"%@  ·  #%@",state,iuNumber(run[@"run_number"]) ?: @0];
+              NSString *hint=completed?@"任务已结束":([status isEqualToString:@"in_progress"]?@"GitHub Actions 正在执行构建流程":([status isEqualToString:@"waiting"]?@"等待 GitHub 运行条件满足":(queued?@"尚未开始运行，请耐心等待":@"正在查询状态")));
+              NSString *detail=[NSString stringWithFormat:@"\n%@  ·  提交 %@\n%@",completed?@"约耗时":(queued?@"已等待":@"已运行"),sha.length?sha:@"—",hint];
+              NSMutableAttributedString *display=[[NSMutableAttributedString alloc] initWithString:heading attributes:@{
+                  NSForegroundColorAttributeName:stateColor, NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]}];
+              [display appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\n" stringByAppendingString:duration] attributes:@{
+                  NSForegroundColorAttributeName:primaryText(), NSFontAttributeName:[UIFont monospacedDigitSystemFontOfSize:30 weight:UIFontWeightSemibold]}]];
+              [display appendAttributedString:[[NSAttributedString alloc] initWithString:detail attributes:@{
+                  NSForegroundColorAttributeName:mutedText(), NSFontAttributeName:[UIFont systemFontOfSize:12 weight:UIFontWeightMedium]}]];
+              NSMutableParagraphStyle *paragraph=[NSMutableParagraphStyle new]; paragraph.lineSpacing=4; paragraph.paragraphSpacing=5;
+              [display addAttribute:NSParagraphStyleAttributeName value:paragraph range:NSMakeRange(0,display.length)];
+              self.buildStatus.attributedText=display;
+          }
+          - (void)refreshBuild {
+              if (!self.isViewLoaded || UIApplication.sharedApplication.applicationState!=UIApplicationStateActive) return;
+              NSString *repo=trim(self.build.text), *token=trim(self.token.text);
+              if (!validRepo(repo) || !token.length) {
+                  self.currentRun=nil; self.runRepo=nil;
+                  self.buildStatus.text=@"填写编译仓库和令牌后，即可查看编译状态。";
+                  return;
+              }
+              if (self.currentRun && ![self.runRepo isEqualToString:repo]) { self.currentRun=nil; self.runRepo=nil; }
+              if (self.currentRun) [self renderRun];
+              if (self.monitorInFlight) return;
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              BOOL matching=[[d stringForKey:@"iuMonitorRepo"] isEqualToString:repo];
+              NSString *sha=matching?[d stringForKey:@"iuMonitorSHA"]:nil;
+              NSNumber *runID=matching?iuNumber([d objectForKey:@"iuMonitorRun"]):nil;
+              if (sha.length && !runID && !self.currentRun) [self showPendingBuild:sha];
+              NSURL *url=runID?api(repo,[NSString stringWithFormat:@"actions/runs/%@",runID],nil):iuRunsURL(repo,sha,1);
+              NSUInteger epoch=self.monitorEpoch;
+              self.monitorInFlight=YES;
+              [self request:@"GET" url:url token:token body:nil reply:^(NSInteger code,NSDictionary *json,NSError *error) {
+                  if (epoch!=self.monitorEpoch) return;
+                  self.monitorInFlight=NO;
+                  if (![repo isEqualToString:trim(self.build.text)] || ![token isEqualToString:trim(self.token.text)]) return;
+                  if (error || code!=200) {
+                      self.currentRun=nil; self.runRepo=nil;
+                      if (code==403 || code==404)
+                          self.buildStatus.text=@"无法读取编译任务。请给令牌添加 Actions: Read-only 权限，并检查 iu-project.yml 是否存在。";
+                      else self.buildStatus.text=[NSString stringWithFormat:@"状态刷新失败：%@\n10 秒后重试。",[self error:code network:error]];
+                      return;
+                  }
+                  NSArray *runs=[json[@"workflow_runs"] isKindOfClass:NSArray.class]?json[@"workflow_runs"]:@[];
+                  id item=runID?json:runs.firstObject;
+                  NSDictionary *run=[item isKindOfClass:NSDictionary.class]?item:nil;
+                  if (!iuNumber(run[@"id"])) {
+                      self.currentRun=nil; self.runRepo=nil;
+                      if (sha.length) [self showPendingBuild:sha];
+                      else self.buildStatus.text=@"暂时没有编译记录。";
+                      return;
+                  }
+                  if (sha.length && ![iuString(run[@"head_sha"]) isEqualToString:sha]) {
+                      self.currentRun=nil; self.runRepo=nil;
+                      [self showPendingBuild:sha];
+                      return;
+                  }
+                  self.currentRun=run; self.runRepo=repo;
+                  if (sha.length && !runID) {
+                      [d setObject:run[@"id"] forKey:@"iuMonitorRun"];
+                      [d removeObjectForKey:@"iuMonitorSince"];
+                      [d removeObjectForKey:@"iuMonitorUnconfirmed"];
+                  }
+                  [self renderRun];
+              }];
+          }
+          - (void)selectRun:(NSNumber *)runID repo:(NSString *)repo {
+              NSUserDefaults *d=NSUserDefaults.standardUserDefaults;
+              [d setObject:repo forKey:@"iuMonitorRepo"];
+              [d removeObjectForKey:@"iuMonitorSHA"];
+              [d removeObjectForKey:@"iuMonitorSince"];
+              [d removeObjectForKey:@"iuMonitorUnconfirmed"];
+              if (runID) [d setObject:runID forKey:@"iuMonitorRun"];
+              else [d removeObjectForKey:@"iuMonitorRun"];
+              self.monitorEpoch++; self.monitorInFlight=NO; self.currentRun=nil; self.runRepo=nil;
+              self.buildStatus.text=@"正在读取编译任务…";
+              [self focusBuildStatus];
+              [self refreshBuild];
+          }
+          - (void)openBuild {
+              if (![self validate]) return;
+              NSString *repo=trim(self.build.text), *token=trim(self.token.text);
+              [self working:YES message:@"正在读取最近 10 次编译…"];
+              [self request:@"GET" url:iuRunsURL(repo,nil,10) token:token body:nil reply:^(NSInteger code,NSDictionary *json,NSError *error) {
+                  if (error || code!=200) {
+                      [self working:NO message:@"读取编译记录失败。请确认令牌具有 Actions: Read-only 权限。"];
+                      return;
+                  }
+                  [self working:NO message:@"请选择要查看的编译任务。"];
+                  NSArray *runs=[json[@"workflow_runs"] isKindOfClass:NSArray.class]?json[@"workflow_runs"]:@[];
+                  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"最近编译记录" message:@"选择一项查看状态和下载产物" preferredStyle:UIAlertControllerStyleAlert];
+                  [a addAction:[UIAlertAction actionWithTitle:@"自动跟踪最新任务" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self selectRun:nil repo:repo];}]];
+                  for (id item in runs) {
+                      if (![item isKindOfClass:NSDictionary.class]) continue;
+                      NSDictionary *r=item; NSNumber *rid=iuNumber(r[@"id"]);
+                      if (!rid) continue;
+                      NSString *title=[NSString stringWithFormat:@"#%@ · %@",iuNumber(r[@"run_number"]) ?: @0,iuRunState(r)];
+                      [a addAction:[UIAlertAction actionWithTitle:title style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){[self selectRun:rid repo:repo];}]];
+                  }
+                  [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+                  if (self.viewIfLoaded.window && !self.presentedViewController) [self presentViewController:a animated:YES completion:nil];
+              }];
+          }
+          - (void)downloadBuild {
+              if (![self validate]) return;
+              NSDictionary *run=self.currentRun;
+              NSString *repo=trim(self.build.text), *token=trim(self.token.text);
+              NSNumber *rid=iuNumber(run[@"id"]);
+              if (!rid || ![self.runRepo isEqualToString:repo] ||
+                  ![iuString(run[@"status"]) isEqualToString:@"completed"] ||
+                  ![iuString(run[@"conclusion"]) isEqualToString:@"success"]) {
+                  [self notice:@"请先等待当前任务编译成功，或在编译历史中选择已成功的任务。"];
+                  return;
+              }
+              [self working:YES message:@"正在查找编译产物…"];
+              NSURLComponents *c=[NSURLComponents componentsWithURL:api(repo,[NSString stringWithFormat:@"actions/runs/%@/artifacts",rid],nil) resolvingAgainstBaseURL:NO];
+              c.queryItems=@[[NSURLQueryItem queryItemWithName:@"per_page" value:@"100"]];
+              [self request:@"GET" url:c.URL token:token body:nil reply:^(NSInteger code,NSDictionary *json,NSError *error) {
+                  if (error || code!=200) {
+                      [self working:NO message:[self error:code network:error]]; return;
+                  }
+                  NSArray *items=[json[@"artifacts"] isKindOfClass:NSArray.class]?json[@"artifacts"]:@[];
+                  NSMutableArray *available=[NSMutableArray new];
+                  for (id item in items) {
+                      if (![item isKindOfClass:NSDictionary.class]) continue;
+                      NSDictionary *art=item;
+                      if (iuNumber(art[@"id"]) && ![iuNumber(art[@"expired"]) boolValue]) [available addObject:art];
+                  }
+                  [self working:NO message:@"请选择要下载的编译产物。"];
+                  if (!available.count) { [self notice:@"没有可下载的产物，可能已过期或工作流未上传 DEB。"]; return; }
+                  if (available.count==1) {
+                      [self fetchArtifact:available.firstObject repo:repo token:token runID:rid];
+                      return;
+                  }
+                  UIAlertController *a=[UIAlertController alertControllerWithTitle:@"编译产物" message:@"选择需要下载的文件" preferredStyle:UIAlertControllerStyleAlert];
+                  for (NSDictionary *art in available) {
+                      NSString *name=iuString(art[@"name"]);
+                      [a addAction:[UIAlertAction actionWithTitle:name.length?name:@"未命名产物" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x){
+                          [self fetchArtifact:art repo:repo token:token runID:rid];
+                      }]];
+                  }
+                  [a addAction:[UIAlertAction actionWithTitle:@"取消" style:UIAlertActionStyleCancel handler:nil]];
+                  if (self.viewIfLoaded.window && !self.presentedViewController) [self presentViewController:a animated:YES completion:nil];
+              }];
+          }
+          static int iuSaveDeb(const unsigned char *name,size_t nameLen,const unsigned char *data,size_t len,void *ctx) {
+              @autoreleasepool {
+                  NSDictionary *context=(__bridge NSDictionary *)ctx;
+                  NSURL *folder=context[@"folder"];
+                  NSMutableArray *saved=context[@"saved"];
+                  NSString *full=[[NSString alloc] initWithBytes:name length:nameLen encoding:NSUTF8StringEncoding];
+                  NSString *base=full.lastPathComponent;
+                  if (!base.length || [base containsString:@"\\"] || [base rangeOfCharacterFromSet:NSCharacterSet.controlCharacterSet].location!=NSNotFound ||
+                      ![base.pathExtension.lowercaseString isEqualToString:@"deb"]) return 0;
+                  if ([base lengthOfBytesUsingEncoding:NSUTF8StringEncoding]>200) base=[NSString stringWithFormat:@"%@.deb",NSUUID.UUID.UUIDString];
+                  NSURL *dest=[folder URLByAppendingPathComponent:base isDirectory:NO];
+                  if ([NSFileManager.defaultManager fileExistsAtPath:dest.path])
+                      dest=[folder URLByAppendingPathComponent:[NSString stringWithFormat:@"%@-%@",NSUUID.UUID.UUIDString,base] isDirectory:NO];
+                  if (![[NSData dataWithBytesNoCopy:(void *)data length:len freeWhenDone:NO] writeToURL:dest options:NSDataWritingAtomic error:NULL]) return 0;
+                  [saved addObject:dest];
+                  return 1;
+              }
+          }
+          - (void)fetchArtifact:(NSDictionary *)art repo:(NSString *)repo token:(NSString *)token runID:(NSNumber *)rid {
+              if (self.busy) return;
+              NSNumber *aid=iuNumber(art[@"id"]);
+              if (!aid || [iuNumber(art[@"size_in_bytes"]) unsignedLongLongValue]>IU_ZIP_MAX) {
+                  [self notice:@"产物无效或超过 100 MiB 下载限制。"]; return;
+              }
+              NSURL *url=api(repo,[NSString stringWithFormat:@"actions/artifacts/%@/zip",aid],nil);
+              NSMutableURLRequest *r=[NSMutableURLRequest requestWithURL:url];
+              [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
+              [r setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
+              [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
+              [r setValue:@"iu-Studio/0.3.0" forHTTPHeaderField:@"User-Agent"];
+              [self working:YES message:@"正在获取临时下载地址…"];
+              // The authenticated API session refuses redirects. Never send the PAT to artifact storage.
+              [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
+                  NSHTTPURLResponse *http=(NSHTTPURLResponse *)response;
+                  NSString *location=[http valueForHTTPHeaderField:@"Location"];
+                  NSURL *signedURL=location.length?[NSURL URLWithString:location]:nil;
+                  if (error || http.statusCode!=302 || ![signedURL.scheme.lowercaseString isEqualToString:@"https"] ||
+                      !signedURL.host.length || signedURL.user.length || signedURL.password.length) {
+                      dispatch_async(dispatch_get_main_queue(),^{
+                          [self working:NO message:[NSString stringWithFormat:@"无法获取下载地址（HTTP %ld）。请重试或检查 Actions 权限。",(long)http.statusCode]];
+                      });
+                      return;
+                  }
+                  dispatch_async(dispatch_get_main_queue(),^{self.status.text=@"正在下载编译产物…";});
+                  // New request, no Authorization header or cookies.
+                  NSMutableURLRequest *download=[NSMutableURLRequest requestWithURL:signedURL];
+                  download.timeoutInterval=180;
+                  [[self.session downloadTaskWithRequest:download completionHandler:^(NSURL *temp,NSURLResponse *res,NSError *err) {
+                      NSInteger code=[(NSHTTPURLResponse *)res statusCode];
+                      if (err || code!=200 || !temp) {
+                          dispatch_async(dispatch_get_main_queue(),^{[self working:NO message:@"下载失败，请重新点击下载获取新的临时链接。"];});
+                          return;
+                      }
+                      NSNumber *size=nil;
+                      if (![temp getResourceValue:&size forKey:NSURLFileSizeKey error:NULL] || !size.unsignedLongLongValue ||
+                          size.unsignedLongLongValue>IU_ZIP_MAX) {
+                          dispatch_async(dispatch_get_main_queue(),^{[self working:NO message:@"下载文件为空或超过 100 MiB。"];});
+                          return;
+                      }
+                      NSFileManager *fm=NSFileManager.defaultManager;
+                      NSURL *docs=[fm URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+                      NSString *relative=[NSString stringWithFormat:@"Builds/%@-%@-%@",rid,aid,NSUUID.UUID.UUIDString];
+                      NSURL *folder=[docs URLByAppendingPathComponent:relative isDirectory:YES];
+                      NSURL *archive=[folder URLByAppendingPathComponent:@"artifact.zip" isDirectory:NO];
+                      NSError *fileError=nil;
+                      if (!docs || ![fm createDirectoryAtURL:folder withIntermediateDirectories:YES attributes:nil error:&fileError] ||
+                          ![fm moveItemAtURL:temp toURL:archive error:&fileError]) {
+                          dispatch_async(dispatch_get_main_queue(),^{[self working:NO message:@"保存下载文件失败，请检查存储空间。"];});
+                          return;
+                      }
+                      dispatch_async(dispatch_get_main_queue(),^{self.status.text=@"正在提取 DEB…";});
+                      NSData *zip=[NSData dataWithContentsOfURL:archive options:NSDataReadingMappedIfSafe error:NULL];
+                      NSMutableArray *saved=[NSMutableArray new];
+                      NSDictionary *ctx=@{@"folder":folder,@"saved":saved};
+                      int count=iu_extract_debs(zip.bytes,zip.length,iuSaveDeb,(__bridge void *)ctx);
+                      dispatch_async(dispatch_get_main_queue(),^{
+                          [NSUserDefaults.standardUserDefaults setObject:relative forKey:@"iuLastDownload"];
+                          [self working:NO message:count>0?[NSString stringWithFormat:@"下载成功，已提取 %d 个 DEB。",count]:@"ZIP 已保存，未能自动提取 DEB；可用 Filza 解压。"];
+                          [self showDownloads];
+                      });
+                  }] resume];
+              }] resume];
+          }
+          - (void)showDownloads {
+              if (self.busy) return;
+              NSString *relative=[NSUserDefaults.standardUserDefaults stringForKey:@"iuLastDownload"];
+              if (![relative hasPrefix:@"Builds/"] || [relative containsString:@".."]) {
+                  [self notice:@"还没有下载记录。"]; return;
+              }
+              NSURL *docs=[NSFileManager.defaultManager URLsForDirectory:NSDocumentDirectory inDomains:NSUserDomainMask].firstObject;
+              NSURL *folder=[docs URLByAppendingPathComponent:relative isDirectory:YES];
+              NSArray *items=[NSFileManager.defaultManager contentsOfDirectoryAtURL:folder includingPropertiesForKeys:nil options:NSDirectoryEnumerationSkipsHiddenFiles error:NULL];
+              NSMutableArray *debs=[NSMutableArray new], *zips=[NSMutableArray new];
+              for (NSURL *u in items) {
+                  NSString *ext=u.pathExtension.lowercaseString;
+                  if ([ext isEqualToString:@"deb"]) [debs addObject:u];
+                  else if ([ext isEqualToString:@"zip"]) [zips addObject:u];
+              }
+              if (!debs.count && !zips.count) { [self notice:@"下载文件不存在，可能已被删除。"]; return; }
+              UIAlertController *a=[UIAlertController alertControllerWithTitle:@"已下载文件" message:@"点击文件可直接分享或存储；也可复制下载目录到 Filza。" preferredStyle:UIAlertControllerStyleAlert];
+              NSArray *files=[debs arrayByAddingObjectsFromArray:zips];
+              for (NSURL *u in files) {
+                  [a addAction:[UIAlertAction actionWithTitle:u.lastPathComponent style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+                      dispatch_after(dispatch_time(DISPATCH_TIME_NOW,(int64_t)(0.45*NSEC_PER_SEC)),dispatch_get_main_queue(),^{
+                          if (self.presentedViewController) { self.status.text=@"请关闭弹窗后重新选择文件。"; return; }
+                          UIActivityViewController *share=[[UIActivityViewController alloc] initWithActivityItems:@[u] applicationActivities:nil];
+                          share.popoverPresentationController.sourceView=self.view;
+                          share.popoverPresentationController.sourceRect=CGRectMake(CGRectGetMidX(self.view.bounds),CGRectGetMidY(self.view.bounds),1,1);
+                          [self presentViewController:share animated:YES completion:nil];
+                      });
+                  }]];
+              }
+              [a addAction:[UIAlertAction actionWithTitle:@"复制目录路径并打开 Filza" style:UIAlertActionStyleDefault handler:^(UIAlertAction *x) {
+                  UIPasteboard.generalPasteboard.string=folder.path;
+                  self.status.text=@"下载目录路径已复制，可在 Filza 中粘贴定位。";
+                  if (!launchFilzaByIdentifier()) {
+                      [UIApplication.sharedApplication openURL:[NSURL URLWithString:@"filza://"] options:@{} completionHandler:^(BOOL ok) {
+                          if (!ok) self.status.text=@"路径已复制，请手动打开 Filza。";
+                      }];
+                  }
+              }]];
+              [a addAction:[UIAlertAction actionWithTitle:@"关闭" style:UIAlertActionStyleCancel handler:nil]];
+              if (self.viewIfLoaded.window && !self.presentedViewController) [self presentViewController:a animated:YES completion:nil];
+          }
+          @end
+
+          @interface AppDelegate : UIResponder <UIApplicationDelegate>
+          @property(nonatomic,strong) UIWindow *window;
+          @property(nonatomic,strong) Studio *studio;
+          @end
+          @implementation AppDelegate
+          - (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)options {
+              self.window=[[UIWindow alloc] initWithFrame:UIScreen.mainScreen.bounds];
+              self.studio=[Studio new];
+              UINavigationController *nav=[[UINavigationController alloc] initWithRootViewController:self.studio];
+              nav.overrideUserInterfaceStyle=UIUserInterfaceStyleDark;
+              UINavigationBarAppearance *appearance=[UINavigationBarAppearance new];
+              [appearance configureWithOpaqueBackground]; appearance.backgroundColor=ink();
+              appearance.shadowColor=UIColor.clearColor;
+              appearance.titleTextAttributes=@{NSForegroundColorAttributeName:primaryText(),NSFontAttributeName:[UIFont systemFontOfSize:17 weight:UIFontWeightSemibold]};
+              nav.navigationBar.standardAppearance=appearance; nav.navigationBar.scrollEdgeAppearance=appearance;
+              nav.navigationBar.compactAppearance=appearance; nav.navigationBar.tintColor=mint();
+              self.window.rootViewController=nav; [self.window makeKeyAndVisible]; return YES;
+          }
+          - (BOOL)application:(UIApplication *)app openURL:(NSURL *)url options:(NSDictionary<UIApplicationOpenURLOptionsKey,id> *)options {
+              if (!url.isFileURL) return NO;
+              [self.studio receiveFileURL:url];
+              return YES;
+          }
+          - (void)applicationDidBecomeActive:(UIApplication *)application {
+              [self.studio consumeExternalFile];
+              [self.studio refreshBuild];
+          }
+          @end
+          int main(int argc,char *argv[]){@autoreleasepool{return UIApplicationMain(argc,argv,nil,NSStringFromClass(AppDelegate.class));}}
+          IUSTUDIO_V026_6_EOF
+          cat > 'iuStudio/zip_deb.h' <<'IUSTUDIO_V026_7_EOF'
+          #ifndef IU_ZIP_DEB_H
+          #define IU_ZIP_DEB_H
+          #include <stdint.h>
+          #include <stddef.h>
+          #include <stdlib.h>
+          #include <string.h>
+          #include <zlib.h>
+          #define IU_ZIP_MAX ((size_t)100 * 1024 * 1024)
+          #define IU_ZIP_TOTAL ((size_t)200 * 1024 * 1024)
+          static uint16_t iu_u16(const unsigned char *p) {
+              return (uint16_t)(p[0] | ((uint16_t)p[1] << 8));
+          }
+          static uint32_t iu_u32(const unsigned char *p) {
+              return (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                     ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+          }
+          typedef int (*iu_deb_sink)(const unsigned char *, size_t, const unsigned char *, size_t, void *);
+          static int iu_extract_debs(const unsigned char *b, size_t n, iu_deb_sink sink, void *ctx) {
+              if (!b || !sink || n < 22 || n > IU_ZIP_MAX) return -1;
+              size_t e = n - 22, min = n > 65557 ? n - 65557 : 0;
+              for (;;) {
+                  if (iu_u32(b+e) == 0x06054b50 && (size_t)iu_u16(b+e+20) == n-e-22) break;
+                  if (e == min) return -1;
+                  --e;
+              }
+              if (iu_u16(b+e+4) || iu_u16(b+e+6) || iu_u16(b+e+8) != iu_u16(b+e+10)) return -1;
+              uint16_t count = iu_u16(b+e+10);
+              size_t cd = iu_u32(b+e+16), cds = iu_u32(b+e+12);
+              if (count == 65535 || cd > e || cds > e-cd || count > 4096) return -1;
+              size_t pos = cd, end = cd+cds, total = 0;
+              int extracted = 0;
+              for (unsigned i=0; i<count; ++i) {
+                  if (pos > end || end-pos < 46 || iu_u32(b+pos) != 0x02014b50) return -1;
+                  const unsigned char *c = b+pos;
+                  uint16_t flags=iu_u16(c+8), method=iu_u16(c+10), nl=iu_u16(c+28);
+                  size_t span=46u+nl+iu_u16(c+30)+iu_u16(c+32);
+                  if (span > end-pos) return -1;
+                  pos += span;
+                  const unsigned char *name=c+46;
+                  if (nl<4 || name[nl-4]!='.' || (name[nl-3]|32)!='d' ||
+                      (name[nl-2]|32)!='e' || (name[nl-1]|32)!='b') continue;
+                  size_t cs=iu_u32(c+20), us=iu_u32(c+24), off=iu_u32(c+42);
+                  if ((flags & 1) || (method!=0 && method!=8) || us<8 ||
+                      us>IU_ZIP_MAX || us>IU_ZIP_TOTAL-total || cs>IU_ZIP_MAX ||
+                      off>cd || cd-off<30 || iu_u32(b+off)!=0x04034b50) continue;
+                  const unsigned char *l=b+off;
+                  size_t h=30u+iu_u16(l+26)+iu_u16(l+28);
+                  if (h>cd-off || cs>cd-off-h || iu_u16(l+8)!=method || (iu_u16(l+6)&1)) continue;
+                  const unsigned char *src=l+h;
+                  unsigned char *out=(unsigned char *)malloc(us);
+                  if (!out) return -1;
+                  int ok=0;
+                  if (method==0 && cs==us) { memcpy(out,src,us); ok=1; }
+                  if (method==8) {
+                      z_stream z; memset(&z,0,sizeof(z));
+                      z.next_in=(Bytef *)src; z.avail_in=(uInt)cs;
+                      z.next_out=out; z.avail_out=(uInt)us;
+                      if (inflateInit2(&z,-MAX_WBITS)==Z_OK) {
+                          int rc=inflate(&z,Z_FINISH);
+                          ok=(rc==Z_STREAM_END && z.total_out==us && z.total_in==cs);
+                          inflateEnd(&z);
+                      }
+                  }
+                  if (ok && crc32(0L,out,(uInt)us)==iu_u32(c+16) && !memcmp(out,"!<arch>\n",8)) {
+                      total += us;
+                      if (sink(name,nl,out,us,ctx)) ++extracted;
+                  }
+                  free(out);
+              }
+              return extracted;
+          }
+          #endif
+          IUSTUDIO_V026_7_EOF
+          python3 - <<'PY'
+          import base64, pathlib
+          pathlib.Path('iuStudio/Resources/AppIcon60@2x.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAHgAAAB4CAIAAAC2BqGFAAAB6klEQVR4nO3cwVGDUBRGYeJYgmsbcMaKrMFirMGKrMgFM1lowryn7z9ceOdbZgF4coUAIZen55dFeQ97b8AsDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNOQxvYKPr88fr7y/vqVXWlB2on9Xvvfi6V1C3yZtqTnVaLuPhkRCN+4cptqHjA/dlW+e1u46IIaGGBpiaIihIeNDd52GzHPOEpnoxnzzVF7cdWBS1zpW985HpprlVXaibwadsPKSnmhduY+GGBpiaEj8nuEQ21dT/3x0DS32puoHw/YL1l1dQovdEJxocl7qi0z0qHnpvf/S+OaFFrvNgyHEe4YQJxpiaIihIYaGGBpiaIihIYaGGBpiaIihIYaGGBpiaMgx7hk2qnzR1YmGGBpiaIihIYaGlA5d4bsfo7ahdOgKH9dGbUPp0GdiaIihIYaGGBpiaEjp0H6OVrfqofcd6oFrrx76NA7wMxJ7DfXY9R7jVtb6N2OXPhJvbfDxt10eDvyn3H9P9ecMT8ODIcTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQEENDDA0xNMTQkG/PfFSr98p8IgAAAABJRU5ErkJggg=='))
+          pathlib.Path('iuStudio/Resources/AppIcon60@3x.png').write_bytes(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAALQAAAC0CAIAAACyr5FlAAAC40lEQVR4nO3dUW5SQRiAUWpcgs9uwMQVuQYX4xpckSvygcQ02s/ABWaGzjmPTUtuuR//JTADL58+fznBWz7MPgDWJQ6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA6SOEjiIImDJA7Sx9kH8IYfv37+9ZPvX79NOZLNvSz12ef/ZvGaRAZbJY7/Z/GaRIZZ4jnH5WVc+8vcYn4cB062PsaYHwfLmhzH4RlgeAxgcpBmxnHjo9/weDSTgyQOkjhI4iCJgzQzjhvfJfEmy6OZHKTJcRx+9BsbA5gcpPlxHJgBxsYY8+M4XXmylTHMKivBziwTXMpacZxZYLyIFeNgEUs852BN4iCJgyQOkjhI4iCtuJF6mEuWKD/0JZYL10jPepln09c5rl25fvfTc2Dp/PhEdrysTN+AeezWxm/FWGVyDNtlf8tdfJfH7o3neOT8WGJy2GW/pvlxjBzy0/fYrXALl7ORmmSvLGn+ZYVliYMkDpI4SOIgiYMkDpI4SOIgiYMkDpI4SOIgiYMkDpI4SOIgiYMkDpI4SOIgiYO09S77A7baD2FykMRBEgdJHCRxkMRBEgdJHKS94ngHX82x3WeCsaa94ngHL35v9JlgrEwcJHGQxEESB0kcJHGQxEESB2mvOLy3cpW94uAq4iBtF8dTX1kGH/x2cZyetg/fDslCNo3j6YbHlAOeGceN//DcPx9p32+kPra06Y7318rLw+YWPP+ycuD/v+9dtuwImX5g8yfH2bBvpL7XYTzO9Cb+WCUOFjT/ssKyxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQxEESB0kcJHGQfgM1hIVrsvFYhgAAAABJRU5ErkJggg=='))
+          PY
+          chmod 755 iuStudio/layout/DEBIAN/postinst iuStudio/layout/DEBIAN/postrm
+      - name: Build iu Studio
+        run: |
+          cd iuStudio
+          make package FINALPACKAGE=1 THEOS_PACKAGE_SCHEME=roothide
+      - name: Upload iu Studio DEB
+        uses: actions/upload-artifact@v4
+        with:
+          name: iuStudio-RootHide
+          path: iuStudio/packages/*.deb
+          if-no-files-found: error
