@@ -30,7 +30,7 @@ jobs:
           include $(THEOS)/makefiles/common.mk
           APPLICATION_NAME = iuStudio
           iuStudio_FILES = main.m
-          iuStudio_FRAMEWORKS = UIKit Foundation Security UniformTypeIdentifiers QuartzCore
+          iuStudio_FRAMEWORKS = UIKit Foundation Security QuartzCore
           iuStudio_LIBRARIES = z
           iuStudio_CFLAGS = -fobjc-arc
           iuStudio_CODESIGN_FLAGS = -Sentitlements.plist
@@ -40,7 +40,7 @@ jobs:
           cat > 'iuStudio/control' <<'IUSTUDIO_V026_1_EOF'
           Package: com.iu.studio
           Name: iu Studio
-          Version: 0.2.7
+          Version: 0.2.9
           Architecture: iphoneos-arm64e
           Description: Upload your own Theos projects and DEBs to GitHub.
           Maintainer: iu
@@ -95,7 +95,7 @@ jobs:
           	<key>CFBundlePackageType</key>
           	<string>APPL</string>
           	<key>CFBundleShortVersionString</key>
-          	<string>0.2.7</string>
+          	<string>0.2.9</string>
           	<key>CFBundleVersion</key>
           	<string>26</string>
           	<key>LSRequiresIPhoneOS</key>
@@ -185,7 +185,6 @@ jobs:
           #import <UIKit/UIKit.h>
           #import <QuartzCore/QuartzCore.h>
           #import <Security/Security.h>
-          #import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
           #import <objc/message.h>
           #include <dlfcn.h>
           #include <string.h>
@@ -314,7 +313,7 @@ jobs:
           static NSString *const iuBuildWorkflowVersion=@"# iu-studio-build-request-v1";
           static const NSTimeInterval iuBuildMatchTimeout=120;
           typedef void (^Reply)(NSInteger,NSDictionary *,NSError *);
-          @interface Studio : UIViewController <UIDocumentPickerDelegate,NSURLSessionTaskDelegate,UITabBarDelegate,UIColorPickerViewControllerDelegate>
+          @interface Studio : UIViewController <NSURLSessionTaskDelegate,UITabBarDelegate,UIColorPickerViewControllerDelegate>
           @property(nonatomic,strong) UITextField *build;
           @property(nonatomic,strong) UITextField *publish;
           @property(nonatomic,strong) UITextField *token;
@@ -353,7 +352,6 @@ jobs:
           @property(nonatomic,strong) NSMutableArray<UIButton *> *buttons;
           @property(nonatomic,strong) NSURLSession *session;
           @property(nonatomic,assign) BOOL busy;
-          @property(nonatomic,assign) BOOL zip;
           @property(nonatomic,strong) NSURL *pendingExternalURL;
           @property(nonatomic,strong) UILabel *buildStatus;
           @property(nonatomic,strong) NSTimer *monitorTimer;
@@ -582,17 +580,54 @@ jobs:
               cfg.baseBackgroundColor=primary?mint():fieldColor();
               cfg.background.backgroundColor=primary?mint():fieldColor();
               cfg.background.strokeColor=primary?UIColor.clearColor:strokeColor();
-              cfg.background.strokeWidth=primary?0:1;
+              cfg.background.strokeWidth=0;
               cfg.cornerStyle=UIButtonConfigurationCornerStyleFixed;
               cfg.background.cornerRadius=13;
-              cfg.contentInsets=NSDirectionalEdgeInsetsMake(13,14,13,14);
+              cfg.contentInsets=NSDirectionalEdgeInsetsMake(10,12,10,12);
               b.configuration=cfg;
               b.contentHorizontalAlignment=UIControlContentHorizontalAlignmentLeading;
               b.accessibilityLabel=s;
-              [b.heightAnchor constraintGreaterThanOrEqualToConstant:50].active=YES;
+              [b.heightAnchor constraintGreaterThanOrEqualToConstant:44].active=YES;
               [b addTarget:self action:action forControlEvents:UIControlEventTouchUpInside];
               [self.stack addArrangedSubview:b]; [self.buttons addObject:b];
               if (primary) [self.primaryButtons addObject:b];
+          }
+          - (void)addPathRow:(UITextField *)field {
+              UIStackView *row=[UIStackView new];
+              row.axis=UILayoutConstraintAxisHorizontal;
+              row.alignment=UIStackViewAlignmentFill;
+              row.spacing=8;
+              UIButton *button=[UIButton buttonWithType:UIButtonTypeSystem];
+              UIButtonConfiguration *cfg=[UIButtonConfiguration tintedButtonConfiguration];
+              cfg.image=[UIImage systemImageNamed:@"folder.fill" withConfiguration:[UIImageSymbolConfiguration configurationWithPointSize:20 weight:UIImageSymbolWeightMedium]];
+              cfg.cornerStyle=UIButtonConfigurationCornerStyleFixed;
+              cfg.background.cornerRadius=12;
+              cfg.contentInsets=NSDirectionalEdgeInsetsMake(0,0,0,0);
+              button.configuration=cfg;
+              button.accessibilityLabel=@"打开 Filza";
+              button.accessibilityHint=@"打开文件管理器以复制文件路径";
+              [button addTarget:self action:@selector(openFilza) forControlEvents:UIControlEventTouchUpInside];
+              [row addArrangedSubview:button];
+              [row addArrangedSubview:field];
+              [NSLayoutConstraint activateConstraints:@[
+                  [button.widthAnchor constraintEqualToConstant:48],
+                  [button.heightAnchor constraintEqualToConstant:48]
+              ]];
+              [field setContentCompressionResistancePriority:UILayoutPriorityDefaultLow forAxis:UILayoutConstraintAxisHorizontal];
+              [self.buttons addObject:button];
+              [self.stack addArrangedSubview:row];
+          }
+          - (void)pair:(NSString *)left symbol:(NSString *)leftIcon action:(SEL)leftAction right:(NSString *)right symbol:(NSString *)rightIcon action:(SEL)rightAction {
+              UIStackView *parent=self.stack;
+              UIStackView *row=[UIStackView new];
+              row.axis=UILayoutConstraintAxisHorizontal;
+              row.distribution=UIStackViewDistributionFillEqually;
+              row.spacing=8;
+              [parent addArrangedSubview:row];
+              self.stack=row;
+              [self addButton:left symbol:leftIcon action:leftAction primary:NO];
+              [self addButton:right symbol:rightIcon action:rightAction primary:NO];
+              self.stack=parent;
           }
           - (UIStackView *)newPage {
               UIScrollView *scroll=[UIScrollView new];
@@ -604,7 +639,7 @@ jobs:
               [self.view addSubview:scroll];
               [self.pages addObject:scroll];
               UIStackView *root=[UIStackView new];
-              root.axis=UILayoutConstraintAxisVertical; root.spacing=16;
+              root.axis=UILayoutConstraintAxisVertical; root.spacing=12;
               root.translatesAutoresizingMaskIntoConstraints=NO;
               [scroll addSubview:root];
               [NSLayoutConstraint activateConstraints:@[
@@ -622,10 +657,7 @@ jobs:
           }
           - (void)headerIn:(UIStackView *)root title:(NSString *)title subtitle:(NSString *)subtitle {
               UIStackView *head=[UIStackView new]; head.axis=UILayoutConstraintAxisVertical; head.spacing=5;
-              UILabel *eyebrow=[self label:@"IU STUDIO  /  ROOTHIDE" size:11 color:mint()];
-              eyebrow.font=[UIFont monospacedSystemFontOfSize:11 weight:UIFontWeightMedium];
-              [head addArrangedSubview:eyebrow];
-              UILabel *heading=[self label:title size:34 color:primaryText()];
+              UILabel *heading=[self label:title size:28 color:primaryText()];
               heading.accessibilityTraits|=UIAccessibilityTraitHeader;
               [head addArrangedSubview:heading];
               [head addArrangedSubview:[self label:subtitle size:14 color:mutedText()]];
@@ -633,10 +665,10 @@ jobs:
           }
           - (UIStackView *)cardIn:(UIStackView *)root title:(NSString *)title symbol:(NSString *)symbol subtitle:(NSString *)subtitle {
               UIStackView *card=[UIStackView new];
-              card.axis=UILayoutConstraintAxisVertical; card.spacing=11;
+              card.axis=UILayoutConstraintAxisVertical; card.spacing=9;
               card.layoutMarginsRelativeArrangement=YES;
-              card.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(16,16,16,16);
-              [self installGlassIn:card radius:24];
+              card.directionalLayoutMargins=NSDirectionalEdgeInsetsMake(15,15,15,15);
+              [self installGlassIn:card radius:22];
               UIStackView *heading=[UIStackView new];
               heading.axis=UILayoutConstraintAxisHorizontal; heading.alignment=UIStackViewAlignmentCenter; heading.spacing=9;
               UIImageView *icon=[[UIImageView alloc] initWithImage:[UIImage systemImageNamed:symbol]];
@@ -654,10 +686,11 @@ jobs:
               return card;
           }
           - (void)showPage:(NSUInteger)index {
-              if (index>=self.pages.count || index>=self.tabs.items.count) return;
+              if (index>=self.pages.count) return;
               [self.view endEditing:YES];
               for (NSUInteger i=0;i<self.pages.count;i++) self.pages[i].hidden=(i!=index);
-              self.tabs.selectedItem=self.tabs.items[index];
+              self.tabs.selectedItem=index<self.tabs.items.count?self.tabs.items[index]:nil;
+              self.navigationItem.rightBarButtonItem.enabled=(index!=2);
               if (index==1) self.publishTarget.text=[NSString stringWithFormat:@"目标：%@ / main / debs/",trim(self.publish.text)];
           }
           - (void)focusBuildStatus {
@@ -703,12 +736,10 @@ jobs:
               self.tabs.delegate=self; self.tabs.itemPositioning=UITabBarItemPositioningFill;
               self.tabs.items=@[
                   [[UITabBarItem alloc] initWithTitle:@"构建" image:[UIImage systemImageNamed:@"hammer"] tag:0],
-                  [[UITabBarItem alloc] initWithTitle:@"发布" image:[UIImage systemImageNamed:@"shippingbox"] tag:1],
-                  [[UITabBarItem alloc] initWithTitle:@"设置" image:[UIImage systemImageNamed:@"gearshape"] tag:2]
+                  [[UITabBarItem alloc] initWithTitle:@"发布" image:[UIImage systemImageNamed:@"shippingbox"] tag:1]
               ];
               self.tabs.items[0].selectedImage=[UIImage systemImageNamed:@"hammer.fill"];
               self.tabs.items[1].selectedImage=[UIImage systemImageNamed:@"shippingbox.fill"];
-              self.tabs.items[2].selectedImage=[UIImage systemImageNamed:@"gearshape.fill"];
               [self.view addSubview:self.tabs];
 
               // Shared activity strip; the import forms themselves are independent.
@@ -722,10 +753,6 @@ jobs:
               self.activity=[[UIActivityIndicatorView alloc] initWithActivityIndicatorStyle:UIActivityIndicatorViewStyleMedium];
               self.activity.color=mint(); self.activity.hidesWhenStopped=YES; [self.activity stopAnimating];
               [self.statusPanel addArrangedSubview:self.activity];
-              UILabel *activityLabel=[self label:@"活动" size:12 color:mint()];
-              [activityLabel setContentHuggingPriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-              [activityLabel setContentCompressionResistancePriority:UILayoutPriorityRequired forAxis:UILayoutConstraintAxisHorizontal];
-              [self.statusPanel addArrangedSubview:activityLabel];
               self.status=[self label:@"就绪 · 等待导入文件" size:12 color:mutedText()];
               [self.statusPanel addArrangedSubview:self.status];
               [self.view addSubview:self.statusPanel];
@@ -742,30 +769,25 @@ jobs:
               // 01 — Build: only ZIP source files are accepted on this page.
               UIStackView *buildPage=[self newPage];
               [self headerIn:buildPage title:@"源码构建" subtitle:@"导入 Theos 项目，交给云端编译。"];
-              [self cardIn:buildPage title:@"导入源码 ZIP" symbol:@"doc.zipper" subtitle:@"ZIP → incoming/project.zip"];
-              [self addButton:@"打开 Filza" symbol:@"folder.fill" action:@selector(openFilza) primary:NO];
+              self.buildCard=[self cardIn:buildPage title:@"当前构建任务" symbol:@"waveform.path" subtitle:nil];
+              self.buildStatus=[self label:@"等待读取编译任务…" size:16 color:primaryText()];
+              [self.stack addArrangedSubview:self.buildStatus];
+              [self.stack addArrangedSubview:[self label:@"每 10 秒刷新 · 排队 / 运行计时" size:12 color:mutedText()]];
+              [self addButton:@"下载编译产物" symbol:@"arrow.down.to.line" action:@selector(downloadBuild) primary:YES];
+              [self pair:@"刷新状态" symbol:@"arrow.clockwise" action:@selector(refreshBuild) right:@"构建日志" symbol:@"doc.text" action:@selector(openRunLogs)];
+              [self addButton:@"重新构建最新源码" symbol:@"arrow.triangle.2.circlepath" action:@selector(rebuild) primary:NO];
+              [self cardIn:buildPage title:@"导入源码 ZIP" symbol:@"doc.zipper" subtitle:nil];
               [self.stack addArrangedSubview:[self sectionLabel:@"源码文件路径"]];
               self.sourcePath=[self field:@"" secure:NO];
               self.sourcePath.placeholder=@"粘贴源码 ZIP 的完整路径";
               self.sourcePath.accessibilityLabel=@"源码 ZIP 路径";
               self.sourcePath.clearButtonMode=UITextFieldViewModeWhileEditing;
-              [self.stack addArrangedSubview:self.sourcePath];
+              [self addPathRow:self.sourcePath];
               [self addButton:@"导入源码并构建" symbol:@"hammer.fill" action:@selector(importSourcePath) primary:YES];
-              [self addButton:@"系统文件 · 选择 ZIP" symbol:@"doc.badge.plus" action:@selector(pickZIP) primary:NO];
-              [self.stack addArrangedSubview:[self label:@"仅接受 ZIP · 单文件上限 20 MiB · 相同源码也可重新构建" size:12 color:mutedText()]];
+              [self.stack addArrangedSubview:[self label:@"ZIP · 最大 20 MiB" size:12 color:mutedText()]];
 
-              self.buildCard=[self cardIn:buildPage title:@"当前构建任务" symbol:@"waveform.path" subtitle:nil];
-              self.buildStatus=[self label:@"等待读取编译任务…" size:16 color:primaryText()];
-              [self.stack addArrangedSubview:self.buildStatus];
-              [self.stack addArrangedSubview:[self label:@"前台每 10 秒自动刷新 · 排队与运行分别计时 · 2 分钟未匹配任务时提示异常" size:12 color:mutedText()]];
-              [self addButton:@"下载编译产物" symbol:@"arrow.down.to.line" action:@selector(downloadBuild) primary:YES];
-              [self addButton:@"刷新编译状态" symbol:@"arrow.clockwise" action:@selector(refreshBuild) primary:NO];
-              [self addButton:@"重新构建（无需 ZIP）" symbol:@"arrow.triangle.2.circlepath" action:@selector(rebuild) primary:NO];
-              [self.stack addArrangedSubview:[self label:@"重新构建将使用编译仓库 main 分支中的最新源码。" size:12 color:mutedText()]];
-              [self addButton:@"查看 GitHub 详细日志" symbol:@"doc.text.magnifyingglass" action:@selector(openRunLogs) primary:NO];
               [self cardIn:buildPage title:@"记录与文件" symbol:@"archivebox" subtitle:@"编译历史与本地安装包"];
-              [self addButton:@"最近编译记录" symbol:@"clock.arrow.circlepath" action:@selector(openBuild) primary:NO];
-              [self addButton:@"已下载文件" symbol:@"folder" action:@selector(showDownloads) primary:NO];
+              [self pair:@"编译记录" symbol:@"clock" action:@selector(openBuild) right:@"下载文件" symbol:@"folder" action:@selector(showDownloads)];
               [buildPage addArrangedSubview:[self label:@"编译成功后可下载并自动提取 DEB；无法提取时保留 ZIP。公开仓库请勿上传密钥等私密文件。" size:12 color:mutedText()]];
 
               // 02 — Publish: only DEB files, never ZIP source archives.
@@ -775,17 +797,15 @@ jobs:
               self.publishTarget=[self label:@"目标：软件源仓库 / main / debs/" size:14 color:primaryText()];
               [self.stack addArrangedSubview:self.publishTarget];
               [self.stack addArrangedSubview:[self label:@"提交后由软件源工作流自动部署。部署完成后刷新 Sileo。" size:12 color:mutedText()]];
-              [self cardIn:publishPage title:@"导入 DEB 安装包" symbol:@"shippingbox" subtitle:@"DEB → debs/"];
-              [self addButton:@"打开 Filza" symbol:@"folder.fill" action:@selector(openFilza) primary:NO];
+              [self cardIn:publishPage title:@"导入 DEB 安装包" symbol:@"shippingbox" subtitle:nil];
               [self.stack addArrangedSubview:[self sectionLabel:@"安装包文件路径"]];
               self.debPath=[self field:@"" secure:NO];
               self.debPath.placeholder=@"粘贴 DEB 的完整路径";
               self.debPath.accessibilityLabel=@"DEB 安装包路径";
               self.debPath.clearButtonMode=UITextFieldViewModeWhileEditing;
-              [self.stack addArrangedSubview:self.debPath];
+              [self addPathRow:self.debPath];
               [self addButton:@"上传至越狱源" symbol:@"arrow.up.circle.fill" action:@selector(importDEBPath) primary:YES];
-              [self addButton:@"系统文件 · 选择 DEB" symbol:@"doc.badge.plus" action:@selector(pickDEB) primary:NO];
-              [self.stack addArrangedSubview:[self label:@"仅接受 DEB · 单文件上限 20 MiB" size:12 color:mutedText()]];
+              [self.stack addArrangedSubview:[self label:@"DEB · 最大 20 MiB" size:12 color:mutedText()]];
               [publishPage addArrangedSubview:[self label:@"同名 DEB 将被替换，上传前会再次确认。仅发布自己或已获授权的安装包。" size:12 color:mutedText()]];
 
               // 03 — Settings: native color pickers, glass controls and existing credentials.
@@ -799,8 +819,7 @@ jobs:
               [self.stack addArrangedSubview:self.themePresets];
               self.themeSummary=[self label:@"" size:12 color:mutedText()];
               [self.stack addArrangedSubview:self.themeSummary];
-              [self addButton:@"自定义主色" symbol:@"paintbrush.pointed" action:@selector(pickAccentColor) primary:NO];
-              [self addButton:@"自定义背景色" symbol:@"circle.lefthalf.filled" action:@selector(pickBaseColor) primary:NO];
+              [self pair:@"主色" symbol:@"paintbrush" action:@selector(pickAccentColor) right:@"背景色" symbol:@"circle.lefthalf.filled" action:@selector(pickBaseColor)];
               self.glassValue=[self sectionLabel:@"玻璃透明度"];
               [self.stack addArrangedSubview:self.glassValue];
               self.glassSlider=[UISlider new]; self.glassSlider.minimumValue=0; self.glassSlider.maximumValue=1;
@@ -835,7 +854,7 @@ jobs:
               [self addButton:@"保存配置并测试连接" symbol:@"checkmark.circle" action:@selector(test) primary:YES];
               [self addButton:@"清除本地令牌" symbol:@"trash" action:@selector(clear) primary:NO];
               [settings addArrangedSubview:[self label:@"权限：Actions 只读 · Contents 读写 · Metadata 只读" size:12 color:mutedText()]];
-              UILabel *version=[self label:@"iu Studio  ·  V0.2.7\nRootHide / Glass Edition" size:12 color:mutedText()];
+              UILabel *version=[self label:@"iu Studio  ·  V0.2.9\nRootHide / Glass Edition" size:12 color:mutedText()];
               version.textAlignment=NSTextAlignmentCenter; [settings addArrangedSubview:version];
 
               // Retain the existing ten-second build polling.
@@ -843,7 +862,8 @@ jobs:
               self.monitorTimer=[NSTimer scheduledTimerWithTimeInterval:10 repeats:YES block:^(NSTimer *timer){
                   [weakSelf refreshBuild];
               }];
-              self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithTitle:@"完成" style:UIBarButtonItemStylePlain target:self action:@selector(done)];
+              self.navigationItem.rightBarButtonItem=[[UIBarButtonItem alloc] initWithImage:[UIImage systemImageNamed:@"gearshape"] style:UIBarButtonItemStylePlain target:self action:@selector(openSettings)];
+              self.navigationItem.rightBarButtonItem.accessibilityLabel=@"设置";
               [NSNotificationCenter.defaultCenter addObserver:self selector:@selector(themeAccessibilityChanged:) name:UIAccessibilityReduceTransparencyStatusDidChangeNotification object:nil];
               [self applyTheme];
               [self showPage:0];
@@ -853,6 +873,7 @@ jobs:
               [self consumeExternalFile];
               [self refreshBuild];
           }
+          - (void)openSettings { [self showPage:2]; }
           - (void)done { [self.view endEditing:YES]; }
           - (void)working:(BOOL)b message:(NSString *)s {
               self.busy=b; self.status.text=s;
@@ -900,7 +921,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.7" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.9" forHTTPHeaderField:@"User-Agent"];
               if (body) {
                   NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
                   if (e) { reply(0,@{},e); return; }
@@ -992,28 +1013,6 @@ jobs:
                   [self prepareURL:u expected:0];
               } else {
                   [self notice:@"仅支持 ZIP 源码和 DEB 安装包。"];
-              }
-          }
-          - (void)pickZIP { [self pick:YES]; }
-          - (void)pickDEB { [self pick:NO]; }
-          - (void)pick:(BOOL)zip {
-              if (![self validate]) return;
-              self.zip=zip;
-              self.status.text = @"正在打开系统文件选择器；如无反应，请使用 Filza 路径导入。";
-              UIDocumentPickerViewController *p=[[UIDocumentPickerViewController alloc] initForOpeningContentTypes:@[UTTypeData] asCopy:YES];
-              p.delegate=self; p.allowsMultipleSelection=NO; [self presentViewController:p animated:YES completion:nil];
-          }
-          - (void)documentPickerWasCancelled:(UIDocumentPickerViewController *)controller {
-              self.status.text = @"已取消选择。";
-          }
-          - (void)documentPicker:(UIDocumentPickerViewController *)controller didPickDocumentsAtURLs:(NSArray<NSURL *> *)urls {
-              NSURL *u=urls.firstObject;
-              NSInteger expected=self.zip?1:0;
-              void (^next)(void) = ^{ [self prepareURL:u expected:expected]; };
-              if (self.presentedViewController == controller) {
-                  [controller dismissViewControllerAnimated:YES completion:next];
-              } else {
-                  dispatch_async(dispatch_get_main_queue(), next);
               }
           }
           - (void)prepareURL:(NSURL *)u expected:(NSInteger)expected {
@@ -1527,7 +1526,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.7" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.9" forHTTPHeaderField:@"User-Agent"];
               [self working:YES message:@"正在获取临时下载地址…"];
               // The authenticated API session refuses redirects. Never send the PAT to artifact storage.
               [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
