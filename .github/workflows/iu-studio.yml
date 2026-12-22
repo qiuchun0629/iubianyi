@@ -40,7 +40,7 @@ jobs:
           cat > 'iuStudio/control' <<'IUSTUDIO_V026_1_EOF'
           Package: com.iu.studio
           Name: iu Studio
-          Version: 0.2.6
+          Version: 0.2.7
           Architecture: iphoneos-arm64e
           Description: Upload your own Theos projects and DEBs to GitHub.
           Maintainer: iu
@@ -95,7 +95,7 @@ jobs:
           	<key>CFBundlePackageType</key>
           	<string>APPL</string>
           	<key>CFBundleShortVersionString</key>
-          	<string>0.2.6</string>
+          	<string>0.2.7</string>
           	<key>CFBundleVersion</key>
           	<string>26</string>
           	<key>LSRequiresIPhoneOS</key>
@@ -757,7 +757,7 @@ jobs:
               self.buildCard=[self cardIn:buildPage title:@"当前构建任务" symbol:@"waveform.path" subtitle:nil];
               self.buildStatus=[self label:@"等待读取编译任务…" size:16 color:primaryText()];
               [self.stack addArrangedSubview:self.buildStatus];
-              [self.stack addArrangedSubview:[self label:@"前台每 10 秒刷新 · 2 分钟未匹配任务时提示异常" size:12 color:mutedText()]];
+              [self.stack addArrangedSubview:[self label:@"前台每 10 秒自动刷新 · 排队与运行分别计时 · 2 分钟未匹配任务时提示异常" size:12 color:mutedText()]];
               [self addButton:@"下载编译产物" symbol:@"arrow.down.to.line" action:@selector(downloadBuild) primary:YES];
               [self addButton:@"刷新编译状态" symbol:@"arrow.clockwise" action:@selector(refreshBuild) primary:NO];
               [self addButton:@"重新构建（无需 ZIP）" symbol:@"arrow.triangle.2.circlepath" action:@selector(rebuild) primary:NO];
@@ -835,7 +835,7 @@ jobs:
               [self addButton:@"保存配置并测试连接" symbol:@"checkmark.circle" action:@selector(test) primary:YES];
               [self addButton:@"清除本地令牌" symbol:@"trash" action:@selector(clear) primary:NO];
               [settings addArrangedSubview:[self label:@"权限：Actions 只读 · Contents 读写 · Metadata 只读" size:12 color:mutedText()]];
-              UILabel *version=[self label:@"iu Studio  ·  V0.2.6\nRootHide / Glass Edition" size:12 color:mutedText()];
+              UILabel *version=[self label:@"iu Studio  ·  V0.2.7\nRootHide / Glass Edition" size:12 color:mutedText()];
               version.textAlignment=NSTextAlignmentCenter; [settings addArrangedSubview:version];
 
               // Retain the existing ten-second build polling.
@@ -900,7 +900,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:([method isEqualToString:@"GET"] && [url.path containsString:@"/contents/"]) ? @"application/vnd.github.object+json" : @"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.6" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.7" forHTTPHeaderField:@"User-Agent"];
               if (body) {
                   NSError *e=nil; r.HTTPBody=[NSJSONSerialization dataWithJSONObject:body options:0 error:&e];
                   if (e) { reply(0,@{},e); return; }
@@ -1163,7 +1163,7 @@ jobs:
                   NSString *workflow=raw?[[NSString alloc] initWithData:raw encoding:NSUTF8StringEncoding]:nil;
                   if (![workflow containsString:iuBuildWorkflowVersion] || ![workflow containsString:iuBuildMarkerPath]) {
                       [self working:NO message:@"需要先升级 iu-project.yml。"];
-                      [self notice:@"请先在 GitHub 覆盖 V0.2.6 配套的 iu-project.yml，再重新构建。旧工作流不支持构建请求标记。"]; return;
+                      [self notice:@"请先在 GitHub 覆盖 V0.2.6 或更新版本配套的 iu-project.yml，再重新构建。旧工作流不支持构建请求标记。"]; return;
                   }
                   [self readBuildTree:data repo:repo token:token base:base];
               }];
@@ -1270,13 +1270,14 @@ jobs:
               NSString *status=iuString(run[@"status"]), *result=iuString(run[@"conclusion"]);
               if ([status isEqualToString:@"completed"]) {
                   NSDictionary *states=@{@"success":@"🟢 编译成功",@"failure":@"🔴 编译失败",
-                      @"cancelled":@"已取消",@"timed_out":@"编译超时",@"skipped":@"已跳过",
+                      @"cancelled":@"⚪ 编译已取消",@"timed_out":@"编译超时",@"skipped":@"已跳过",
                       @"action_required":@"需要处理",@"neutral":@"已结束"};
                   return states[result] ?: @"已结束";
               }
-              if ([status isEqualToString:@"in_progress"]) return @"🟡 正在编译";
+              if ([status isEqualToString:@"in_progress"]) return @"🔵 正在编译";
               if ([status isEqualToString:@"queued"] || [status isEqualToString:@"requested"] ||
-                  [status isEqualToString:@"pending"] || [status isEqualToString:@"waiting"]) return @"🟡 等待运行";
+                  [status isEqualToString:@"pending"]) return @"🟡 正在排队，等待编译";
+              if ([status isEqualToString:@"waiting"]) return @"🟠 等待运行条件";
               return status.length?status:@"等待状态";
           }
           static NSURL *iuRunsURL(NSString *repo, NSString *sha, NSUInteger count) {
@@ -1302,7 +1303,7 @@ jobs:
               NSTimeInterval elapsed=MAX(0,now-since);
               BOOL uncertain=[d boolForKey:@"iuMonitorUnconfirmed"];
               BOOL timedOut=elapsed>=iuBuildMatchTimeout;
-              NSString *heading=timedOut?@"尚未找到本次编译任务":(uncertain?@"正在确认构建提交":@"已提交 · 等待匹配编译任务");
+              NSString *heading=timedOut?@"尚未找到本次编译任务":(uncertain?@"正在确认构建提交":@"🟠 已提交 · 等待 GitHub 创建任务");
               NSString *shortSHA=sha.length>7?[sha substringToIndex:7]:sha;
               NSString *detail=timedOut?
                   (uncertain?@"提交结果未确认，请先检查 GitHub 提交与 Actions 记录，再决定是否重新构建。":
@@ -1340,18 +1341,21 @@ jobs:
               NSString *state=iuRunState(run), *status=iuString(run[@"status"]);
               BOOL completed=[status isEqualToString:@"completed"];
               NSDate *start=iuDate(run[@"run_started_at"]), *created=iuDate(run[@"created_at"]);
-              BOOL queued=!completed && ![status isEqualToString:@"in_progress"];
+              BOOL queued=[@[@"queued",@"requested",@"pending",@"waiting"] containsObject:status];
               NSDate *begin=queued?created:(start ?: created);
               NSDate *end=completed?iuDate(run[@"updated_at"]):[NSDate date];
               NSString *duration=(begin && end)?iuDuration([end timeIntervalSinceDate:begin]):@"—";
               NSString *sha=iuString(run[@"head_sha"]);
               if (sha.length>7) sha=[sha substringToIndex:7];
               UIColor *stateColor=mint();
-              if (!completed) stateColor=[UIColor colorWithRed:.96 green:.78 blue:.40 alpha:1];
+              if ([status isEqualToString:@"in_progress"]) stateColor=iuColor(0x9CD8FF);
+              else if (!completed) stateColor=iuColor(0xFFD18A);
+              else if ([iuString(run[@"conclusion"]) isEqualToString:@"cancelled"]) stateColor=mutedText();
               else if (![iuString(run[@"conclusion"]) isEqualToString:@"success"])
                   stateColor=[UIColor colorWithRed:1 green:.58 blue:.55 alpha:1];
               NSString *heading=[NSString stringWithFormat:@"%@  ·  #%@",state,iuNumber(run[@"run_number"]) ?: @0];
-              NSString *detail=[NSString stringWithFormat:@"\n%@  ·  提交 %@",completed?@"约耗时":(queued?@"已等待":@"已运行"),sha.length?sha:@"—"];
+              NSString *hint=completed?@"任务已结束":([status isEqualToString:@"in_progress"]?@"GitHub Actions 正在执行构建流程":([status isEqualToString:@"waiting"]?@"等待 GitHub 运行条件满足":(queued?@"尚未开始运行，请耐心等待":@"正在查询状态")));
+              NSString *detail=[NSString stringWithFormat:@"\n%@  ·  提交 %@\n%@",completed?@"约耗时":(queued?@"已等待":@"已运行"),sha.length?sha:@"—",hint];
               NSMutableAttributedString *display=[[NSMutableAttributedString alloc] initWithString:heading attributes:@{
                   NSForegroundColorAttributeName:stateColor, NSFontAttributeName:[UIFont systemFontOfSize:16 weight:UIFontWeightSemibold]}];
               [display appendAttributedString:[[NSAttributedString alloc] initWithString:[@"\n" stringByAppendingString:duration] attributes:@{
@@ -1523,7 +1527,7 @@ jobs:
               [r setValue:[@"Bearer " stringByAppendingString:token] forHTTPHeaderField:@"Authorization"];
               [r setValue:@"application/vnd.github+json" forHTTPHeaderField:@"Accept"];
               [r setValue:@"2022-11-28" forHTTPHeaderField:@"X-GitHub-Api-Version"];
-              [r setValue:@"iu-Studio/0.2.6" forHTTPHeaderField:@"User-Agent"];
+              [r setValue:@"iu-Studio/0.2.7" forHTTPHeaderField:@"User-Agent"];
               [self working:YES message:@"正在获取临时下载地址…"];
               // The authenticated API session refuses redirects. Never send the PAT to artifact storage.
               [[self.session dataTaskWithRequest:r completionHandler:^(NSData *data,NSURLResponse *response,NSError *error) {
